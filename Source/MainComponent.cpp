@@ -87,8 +87,12 @@ MainComponent::MainComponent()
         {
             if (event.isOn)
             {
+                // ノートオンメッセージを送信
                 midiOutput->sendMessageNow(juce::MidiMessage::noteOn(1, event.pitch, (juce::uint8) 100));
-                juce::Timer::callAfterDelay(100, [this, event]
+
+                // 音符の長さに基づいてノートオフメッセージをスケジュール
+                double noteDurationMs = (60000.0 / tempo) * (event.duration / 4.0);  // duration は16分音符単位
+                juce::Timer::callAfterDelay(static_cast<int>(noteDurationMs), [this, event]
                 {
                     if (midiOutput != nullptr)
                     {

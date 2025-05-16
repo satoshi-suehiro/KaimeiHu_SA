@@ -12,6 +12,8 @@ public:
     void paint(juce::Graphics&) override;
     void resized() override;
     void mouseDown(const juce::MouseEvent& event) override;
+    void mouseDrag(const juce::MouseEvent& event) override;
+    void mouseUp(const juce::MouseEvent& event) override;
 
     void setTempo(double newTempo);
     void startPlayback();
@@ -22,6 +24,7 @@ public:
     struct NoteEvent {
         int pitch;
         int position;
+        int duration;  // 音符の長さ（16分音符単位）
         bool isOn;
     };
 
@@ -35,10 +38,28 @@ private:
 
     int numBars;
     int totalSteps;
-    std::vector<std::vector<bool>> grid;
+    struct Note {
+        bool isOn = false;
+        int duration = 1;  // デフォルトは16分音符
+    };
+
+    struct ActiveNote {
+        int startStep;
+        int endStep;
+    };
+
+    std::vector<std::vector<Note>> grid;
+    std::map<int, ActiveNote> activeNotes;  // ノートナンバーをキーとしたアクティブなノートの管理
     int currentPlayPosition = 0;
     double tempo = 120.0;
     bool isPlaying = false;
+
+    // ドラッグ操作用の変数
+    bool isDragging = false;
+    int dragStartStep = -1;
+    int dragStartNote = -1;
+    int dragEndStep = -1;
+    int dragEndNote = -1;
 
     // グリッドコンテンツクラス
     class GridContent : public juce::Component
@@ -46,12 +67,12 @@ private:
     public:
         void paint(juce::Graphics& g) override;
 
-        std::vector<std::vector<bool>>& grid;
+        std::vector<std::vector<Note>>& grid;
         int& currentPlayPosition;
         bool& isPlaying;
         const int& totalSteps;
 
-        GridContent(std::vector<std::vector<bool>>& g, int& pos, bool& playing, const int& steps)
+        GridContent(std::vector<std::vector<Note>>& g, int& pos, bool& playing, const int& steps)
             : grid(g), currentPlayPosition(pos), isPlaying(playing), totalSteps(steps) {}
     } gridContent{grid, currentPlayPosition, isPlaying, totalSteps};
 
@@ -61,6 +82,7 @@ private:
     int xToStep(int x) const;
     int yToNote(int y) const;
     void updateTimerInterval();
+    void setNoteDuration(int note, int startStep, int endStep);
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SequencerGrid)
 };
