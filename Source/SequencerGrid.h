@@ -1,0 +1,66 @@
+#pragma once
+
+#include <juce_gui_extra/juce_gui_extra.h>
+
+class SequencerGrid : public juce::Component,
+                     public juce::Timer
+{
+public:
+    SequencerGrid(int numBars = 4);
+    ~SequencerGrid() override;
+
+    void paint(juce::Graphics&) override;
+    void resized() override;
+    void mouseDown(const juce::MouseEvent& event) override;
+
+    void setTempo(double newTempo);
+    void startPlayback();
+    void stopPlayback();
+    void timerCallback() override;
+    void setNumBars(int newNumBars);
+
+    struct NoteEvent {
+        int pitch;
+        int position;
+        bool isOn;
+    };
+
+    std::function<void(const NoteEvent&)> onNoteEvent;
+
+private:
+    static constexpr int GRID_CELL_SIZE = 20;
+    static constexpr int NOTES_PER_OCTAVE = 12;
+    static constexpr int TOTAL_NOTES = 128;
+    static constexpr int STEPS_PER_BAR = 16;
+
+    int numBars;
+    int totalSteps;
+    std::vector<std::vector<bool>> grid;
+    int currentPlayPosition = 0;
+    double tempo = 120.0;
+    bool isPlaying = false;
+
+    // グリッドコンテンツクラス
+    class GridContent : public juce::Component
+    {
+    public:
+        void paint(juce::Graphics& g) override;
+
+        std::vector<std::vector<bool>>& grid;
+        int& currentPlayPosition;
+        bool& isPlaying;
+        const int& totalSteps;
+
+        GridContent(std::vector<std::vector<bool>>& g, int& pos, bool& playing, const int& steps)
+            : grid(g), currentPlayPosition(pos), isPlaying(playing), totalSteps(steps) {}
+    } gridContent{grid, currentPlayPosition, isPlaying, totalSteps};
+
+    juce::Viewport viewport;
+
+    void updateGridSize();
+    int xToStep(int x) const;
+    int yToNote(int y) const;
+    void updateTimerInterval();
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SequencerGrid)
+};
