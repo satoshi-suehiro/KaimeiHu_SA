@@ -3,7 +3,8 @@
 #include <juce_gui_extra/juce_gui_extra.h>
 
 class SequencerGrid : public juce::Component,
-                     public juce::Timer
+                     public juce::Timer,
+                     public juce::KeyListener
 {
 public:
     SequencerGrid(int numBars = 4);
@@ -14,6 +15,7 @@ public:
     void mouseDown(const juce::MouseEvent& event) override;
     void mouseDrag(const juce::MouseEvent& event) override;
     void mouseUp(const juce::MouseEvent& event) override;
+    bool keyPressed(const juce::KeyPress& key, juce::Component* originatingComponent) override;
 
     void setTempo(double newTempo);
     void startPlayback();
@@ -41,6 +43,7 @@ private:
     struct Note {
         bool isOn = false;
         int duration = 1;  // デフォルトは16分音符
+        bool isSelected = false;  // 選択状態を追加
     };
 
     struct ActiveNote {
@@ -60,6 +63,7 @@ private:
     int dragStartNote = -1;
     int dragEndStep = -1;
     int dragEndNote = -1;
+    bool isSelectionDrag = false;  // 選択モードのドラッグかどうか
 
     // グリッドコンテンツクラス
     class GridContent : public juce::Component
@@ -83,6 +87,8 @@ private:
     int yToNote(int y) const;
     void updateTimerInterval();
     void setNoteDuration(int note, int startStep, int endStep);
+    void clearSelectedNotes();  // 選択されたノートを削除するメソッド
+    void selectNotesInRange(int startStep, int startNote, int endStep, int endNote);  // 範囲内のノートを選択するメソッド
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SequencerGrid)
 };

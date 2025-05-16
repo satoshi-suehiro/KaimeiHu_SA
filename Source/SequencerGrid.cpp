@@ -10,6 +10,8 @@ SequencerGrid::SequencerGrid(int bars)
     updateGridSize();
 
     gridContent.addMouseListener(this, false);
+    addKeyListener(this);  // キーリスナーを追加
+    setWantsKeyboardFocus(true);  // キーボードフォーカスを有効化
 }
 
 SequencerGrid::~SequencerGrid()
@@ -29,9 +31,12 @@ void SequencerGrid::resized()
 
 void SequencerGrid::mouseDown(const juce::MouseEvent& event)
 {
+    grabKeyboardFocus();
     auto pos = event.getEventRelativeTo(&gridContent).getPosition();
     dragStartStep = xToStep(pos.x);
     dragStartNote = yToNote(pos.y);
+
+    isSelectionDrag = event.mods.isShiftDown();
 
     if (dragStartStep >= 0 && dragStartStep < totalSteps &&
         dragStartNote >= 0 && dragStartNote < TOTAL_NOTES)
@@ -40,32 +45,39 @@ void SequencerGrid::mouseDown(const juce::MouseEvent& event)
         dragEndStep = dragStartStep;
         dragEndNote = dragStartNote;
 
-        // クリックした位置のノートの状態をチェック
-        bool isNoteAtPosition = false;
-
-        // クリックした位置から左側にノートの開始位置があるかチェック
-        for (int step = dragStartStep; step >= 0; --step)
+        if (!isSelectionDrag)
         {
-            if (grid[dragStartNote][step].isOn)
+            // 通常のノート編集モード
+            bool isNoteAtPosition = false;
+
+            // クリックした位置から左側にノートの開始位置があるかチェック
+            for (int step = dragStartStep; step >= 0; --step)
             {
-                int duration = grid[dragStartNote][step].duration;
-                if (step + duration > dragStartStep)
+                if (grid[dragStartNote][step].isOn)
                 {
-                    // ノートの領域内をクリックした場合
-                    isNoteAtPosition = true;
-                    // ノートを削除
-                    grid[dragStartNote][step].isOn = false;
-                    grid[dragStartNote][step].duration = 1;
-                    break;
+                    int duration = grid[dragStartNote][step].duration;
+                    if (step + duration > dragStartStep)
+                    {
+                        // ノートの領域内をクリックした場合
+                        isNoteAtPosition = true;
+                        grid[dragStartNote][step].isOn = false;
+                        grid[dragStartNote][step].duration = 1;
+                        break;
+                    }
                 }
             }
-        }
 
-        // 既存のノートが見つからなかった場合は新しいノートを作成
-        if (!isNoteAtPosition)
+            // 既存のノートが見つからなかった場合は新しいノートを作成
+            if (!isNoteAtPosition)
+            {
+                grid[dragStartNote][dragStartStep].isOn = true;
+                grid[dragStartNote][dragStartStep].duration = 1;
+            }
+        }
+        else
         {
-            grid[dragStartNote][dragStartStep].isOn = true;
-            grid[dragStartNote][dragStartStep].duration = 1;
+            // 選択モード
+            selectNotesInRange(dragStartStep, dragStartNote, dragStartStep, dragStartNote);
         }
 
         gridContent.repaint();
@@ -86,7 +98,12 @@ void SequencerGrid::mouseDrag(const juce::MouseEvent& event)
             dragEndStep = currentStep;
             dragEndNote = currentNote;
 
-            if (dragEndNote == dragStartNote)  // 同じノート上でのドラッグの場合のみ
+            if (isSelectionDrag)
+            {
+                // 選択モード
+                selectNotesInRange(dragStartStep, dragStartNote, dragEndStep, dragEndNote);
+            }
+            else if (dragEndNote == dragStartNote)  // 同じノート上でのドラッグの場合のみ
             {
                 if (event.mods.isCtrlDown())
                 {
@@ -263,6 +280,63 @@ void SequencerGrid::updateTimerInterval()
     }
 }
 
+bool SequencerGrid::keyPressed(const juce::KeyPress& key, juce::Component* originatingComponent)
+{
+    if (key.isKeyCode(juce::KeyPress::backspaceKey))
+    {
+        clearSelectedNotes();
+        return true;
+    }
+    return false;
+}
+
+void SequencerGrid::clearSelectedNotes()
+{
+    for (int note = 0; note < TOTAL_NOTES; ++note)
+    {
+        for (int step = 0; step < totalSteps; ++step)
+        {
+            if (grid[note][step].isSelected)
+            {
+                grid[note][step].isOn = false;
+                grid[note][step].duration = 1;
+                grid[note][step].isSelected = false;
+            }
+        }
+    }
+    gridContent.repaint();
+}
+
+void SequencerGrid::selectNotesInRange(int startStep, int startNote, int endStep, int endNote)
+{
+    // まず全ての選択を解除
+    for (auto& row : grid)
+    {
+        for (auto& note : row)
+        {
+            note.isSelected = false;
+        }
+    }
+
+    // 選択範囲の正規化
+    int minStep = std::min(startStep, endStep);
+    int maxStep = std::max(startStep, endStep);
+    int minNote = std::min(startNote, endNote);
+    int maxNote = std::max(startNote, endNote);
+
+    // 範囲内のノートを選択
+    for (int note = minNote; note <= maxNote; ++note)
+    {
+        for (int step = minStep; step <= maxStep; ++step)
+        {
+            if (grid[note][step].isOn)
+            {
+                grid[note][step].isSelected = true;
+            }
+        }
+    }
+}
+
 // グリッドコンテンツの描画
 void SequencerGrid::GridContent::paint(juce::Graphics& g)
 {
@@ -292,15 +366,44 @@ void SequencerGrid::GridContent::paint(juce::Graphics& g)
         {
             if (grid[note][step].isOn)
             {
-                // ノートの基本的な矩形を描画
-                g.setColour(juce::Colours::lightblue);
                 juce::Rectangle<int> noteRect(
                     step * GRID_CELL_SIZE + 1,
                     (TOTAL_NOTES - 1 - note) * GRID_CELL_SIZE + 1,
                     grid[note][step].duration * GRID_CELL_SIZE - 2,
                     GRID_CELL_SIZE - 2
                 );
+
+                // ノートの基本的な矩形を描画
+                g.setColour(juce::Colours::lightblue);
                 g.fillRect(noteRect);
+
+                // 選択状態の表示
+                if (grid[note][step].isSelected)
+                {
+                    // 点線の枠を描画
+                    float dashLengths[2] = { 2.0f, 2.0f };
+                    g.setColour(juce::Colours::white.withAlpha(0.7f));
+                    g.drawDashedLine(juce::Line<float>(noteRect.getX(), noteRect.getY(), 
+                                                      noteRect.getRight(), noteRect.getY()),
+                                   dashLengths, 2);
+                    g.drawDashedLine(juce::Line<float>(noteRect.getRight(), noteRect.getY(),
+                                                      noteRect.getRight(), noteRect.getBottom()),
+                                   dashLengths, 2);
+                    g.drawDashedLine(juce::Line<float>(noteRect.getRight(), noteRect.getBottom(),
+                                                      noteRect.getX(), noteRect.getBottom()),
+                                   dashLengths, 2);
+                    g.drawDashedLine(juce::Line<float>(noteRect.getX(), noteRect.getBottom(),
+                                                      noteRect.getX(), noteRect.getY()),
+                                   dashLengths, 2);
+
+                    // 斜線パターンを描画
+                    g.setColour(juce::Colours::white.withAlpha(0.2f));
+                    for (float x = noteRect.getX(); x < noteRect.getRight(); x += 4.0f)
+                    {
+                        g.drawLine(x, noteRect.getY(),
+                                 x + noteRect.getHeight(), noteRect.getBottom());
+                    }
+                }
             }
         }
     }
