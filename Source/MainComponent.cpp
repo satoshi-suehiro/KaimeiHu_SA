@@ -4,6 +4,8 @@ MainComponent::MainComponent()
 {
     sequencerGrid = std::make_unique<SequencerGrid>(4);
     addAndMakeVisible(sequencerGrid.get());
+    sequencerGrid->setWantsKeyboardFocus(true);
+    sequencerGrid->grabKeyboardFocus();
 
     tempoSlider.setRange(20.0, 300.0, 1.0);
     tempoSlider.setValue(120.0, juce::dontSendNotification);
@@ -14,7 +16,7 @@ MainComponent::MainComponent()
     tempoLabel.attachToComponent(&tempoSlider, true);
     addAndMakeVisible(tempoLabel);
 
-    // 小節数スライダーの設定
+    // Bars slider settings
     barsSlider.setRange(1, 16, 1);
     barsSlider.setValue(4, juce::dontSendNotification);
     barsSlider.setTextBoxStyle(juce::Slider::TextBoxRight, false, 50, 20);
@@ -28,10 +30,13 @@ MainComponent::MainComponent()
     playButton.setToggleState(false, juce::dontSendNotification);
     addAndMakeVisible(playButton);
 
-    // MIDI出力デバイスの設定
+    // Register for keyboard events
+    setWantsKeyboardFocus(true);
+
+    // MIDI output device settings
     auto midiOutputs = juce::MidiOutput::getAvailableDevices();
 
-    // 利用可能なMIDIデバイスをコンボボックスに追加
+    // Add available MIDI devices to combo box
     for (const auto& device : midiOutputs)
     {
         midiDeviceBox.addItem(device.name, midiDeviceBox.getNumItems() + 1);
@@ -39,11 +44,11 @@ MainComponent::MainComponent()
     midiDeviceBox.onChange = [this] { updateMidiOutput(); };
     addAndMakeVisible(midiDeviceBox);
 
-    // デフォルトのMIDIデバイスを選択
+    // Select default MIDI device
     for (int i = 0; i < midiOutputs.size(); ++i)
     {
         const auto& device = midiOutputs[i];
-        // loopMIDIまたはMicrosoft GS Wavetable Synthを優先的に選択
+        // Prioritize loopMIDI or Microsoft GS Wavetable Synth
         if (device.name.containsIgnoreCase("loop") ||
             device.name.containsIgnoreCase("microsoft gs"))
         {
@@ -52,7 +57,7 @@ MainComponent::MainComponent()
         }
     }
 
-    // 初期のMIDI出力デバイスを設定
+    // Initialize MIDI output device
     updateMidiOutput();
 
     tempoSlider.onValueChange = [this]
@@ -87,11 +92,11 @@ MainComponent::MainComponent()
         {
             if (event.isOn)
             {
-                // ノートオンメッセージを送信
+                // Send Note On message
                 midiOutput->sendMessageNow(juce::MidiMessage::noteOn(1, event.pitch, (juce::uint8) 100));
 
-                // 音符の長さに基づいてノートオフメッセージをスケジュール
-                double noteDurationMs = (60000.0 / tempo) * (event.duration / 4.0);  // duration は16分音符単位
+                // Schedule Note Off message based on note duration
+                double noteDurationMs = (60000.0 / tempo) * (event.duration / 4.0);  // duration in 16th notes
                 juce::Timer::callAfterDelay(static_cast<int>(noteDurationMs), [this, event]
                 {
                     if (midiOutput != nullptr)
@@ -119,7 +124,6 @@ void MainComponent::updateMidiOutput()
 
 MainComponent::~MainComponent()
 {
-    // std::unique_ptrを使用しているため、明示的な削除は不要
 }
 
 void MainComponent::paint(juce::Graphics& g)

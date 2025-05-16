@@ -13,6 +13,21 @@ public:
     void paint(juce::Graphics&) override;
     void resized() override;
 
+    // キーボード入力処理
+    bool keyPressed(const juce::KeyPress& key) override
+    {
+        // First let the sequencer handle it
+        if (sequencerGrid->keyPressed(key, this))
+            return true;
+            
+        return juce::Component::keyPressed(key);
+    }
+
+    void mouseDown(const juce::MouseEvent& event) override
+    {
+        grabKeyboardFocus();
+    }
+
 private:
     void updateMidiOutput();
 
@@ -24,7 +39,7 @@ private:
     std::unique_ptr<juce::MidiOutput> midiOutput;
     double tempo = 120.0;
 
-    // 小節数コントロール
+    // Bar count control
     juce::Label barsLabel;
     juce::Slider barsSlider;
 

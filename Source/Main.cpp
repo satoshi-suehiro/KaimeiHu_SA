@@ -5,8 +5,8 @@ class MIDISequencerApplication : public juce::JUCEApplication
 public:
     MIDISequencerApplication() {}
 
-    const juce::String getApplicationName() override { return JUCE_APPLICATION_NAME_STRING; }
-    const juce::String getApplicationVersion() override { return JUCE_APPLICATION_VERSION_STRING; }
+    const juce::String getApplicationName() override { return "KaimeiHu"; }
+    const juce::String getApplicationVersion() override { return "0.0.1"; }
     bool moreThanOneInstanceAllowed() override { return true; }
 
     void initialise(const juce::String& commandLine) override

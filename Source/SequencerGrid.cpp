@@ -1,4 +1,5 @@
 #include "SequencerGrid.h"
+#include "KeyConfig.h"
 
 SequencerGrid::SequencerGrid(int bars)
     : numBars(bars),
@@ -10,8 +11,8 @@ SequencerGrid::SequencerGrid(int bars)
     updateGridSize();
 
     gridContent.addMouseListener(this, false);
-    addKeyListener(this);  // キーリスナーを追加
-    setWantsKeyboardFocus(true);  // キーボードフォーカスを有効化
+    addKeyListener(this);  // Add key listener
+    setWantsKeyboardFocus(true);  // Enable keyboard focus
 }
 
 SequencerGrid::~SequencerGrid()
@@ -36,6 +37,26 @@ void SequencerGrid::mouseDown(const juce::MouseEvent& event)
     dragStartStep = xToStep(pos.x);
     dragStartNote = yToNote(pos.y);
 
+    // 再生位置設定キーのチェック
+    if (juce::KeyPress::isKeyCurrentlyDown(KeyConfig::KEY_SET_PLAYHEAD))
+    {
+        if (dragStartStep >= 0 && dragStartStep < totalSteps)
+        {
+            // If clicked on same position, clear the marker
+            if (useCustomPlayPosition && customPlayPosition == dragStartStep)
+            {
+                useCustomPlayPosition = false;
+            }
+            else
+            {
+                customPlayPosition = dragStartStep;
+                useCustomPlayPosition = true;
+            }
+            gridContent.repaint();
+            return;
+        }
+    }
+
     isSelectionDrag = event.mods.isShiftDown();
 
     if (dragStartStep >= 0 && dragStartStep < totalSteps &&
@@ -47,10 +68,9 @@ void SequencerGrid::mouseDown(const juce::MouseEvent& event)
 
         if (!isSelectionDrag)
         {
-            // 通常のノート編集モード
             bool isNoteAtPosition = false;
 
-            // クリックした位置から左側にノートの開始位置があるかチェック
+            // Check if there's a note start position to the left of click
             for (int step = dragStartStep; step >= 0; --step)
             {
                 if (grid[dragStartNote][step].isOn)
@@ -58,7 +78,7 @@ void SequencerGrid::mouseDown(const juce::MouseEvent& event)
                     int duration = grid[dragStartNote][step].duration;
                     if (step + duration > dragStartStep)
                     {
-                        // ノートの領域内をクリックした場合
+                        // Clicked inside an existing note
                         isNoteAtPosition = true;
                         grid[dragStartNote][step].isOn = false;
                         grid[dragStartNote][step].duration = 1;
@@ -67,7 +87,7 @@ void SequencerGrid::mouseDown(const juce::MouseEvent& event)
                 }
             }
 
-            // 既存のノートが見つからなかった場合は新しいノートを作成
+            // If no existing note was found, create a new one
             if (!isNoteAtPosition)
             {
                 grid[dragStartNote][dragStartStep].isOn = true;
@@ -76,7 +96,7 @@ void SequencerGrid::mouseDown(const juce::MouseEvent& event)
         }
         else
         {
-            // 選択モード
+            // Selection mode
             selectNotesInRange(dragStartStep, dragStartNote, dragStartStep, dragStartNote);
         }
 
@@ -100,25 +120,27 @@ void SequencerGrid::mouseDrag(const juce::MouseEvent& event)
 
             if (isSelectionDrag)
             {
-                // 選択モード
+                // Selection mode
                 selectNotesInRange(dragStartStep, dragStartNote, dragEndStep, dragEndNote);
             }
-            else if (dragEndNote == dragStartNote)  // 同じノート上でのドラッグの場合のみ
+            else if (dragEndNote == dragStartNote)  // Only when dragging on same note row
             {
-                if (event.mods.isCtrlDown())
+                // 連続16分音符入力モードのチェック
+                bool isContinuousMode = juce::KeyPress::isKeyCurrentlyDown(KeyConfig::KEY_CONTINUOUS_INPUT);
+                
+                if (isContinuousMode)
                 {
-                    // Ctrlキーが押されている場合は連続する16分音符を配置
                     int first = std::min(dragStartStep, dragEndStep);
                     int last = std::max(dragStartStep, dragEndStep);
 
-                    // 既存のノートをクリア
+                    // Clear existing notes in range
                     for (int step = first; step <= last; ++step)
                     {
                         grid[dragStartNote][step].isOn = false;
                         grid[dragStartNote][step].duration = 1;
                     }
 
-                    // 連続する16分音符を配置
+                    // Place continuous 16th notes
                     for (int step = first; step <= last; ++step)
                     {
                         grid[dragStartNote][step].isOn = true;
@@ -127,7 +149,7 @@ void SequencerGrid::mouseDrag(const juce::MouseEvent& event)
                 }
                 else
                 {
-                    // 通常のドラッグ操作（1つの長いノート）
+                    // Normal drag operation (one long note)
                     setNoteDuration(dragStartNote, dragStartStep, dragEndStep);
                 }
             }
@@ -143,21 +165,21 @@ void SequencerGrid::mouseUp(const juce::MouseEvent& event)
 
 void SequencerGrid::setNoteDuration(int note, int startStep, int endStep)
 {
-    // 開始位置と終了位置を正規化
+    // Normalize start and end positions
     int first = std::min(startStep, endStep);
     int last = std::max(startStep, endStep);
 
-    // 既存の音符をクリアするのは、ドラッグ範囲内のみに制限
+    // Clear existing notes only within the drag range
     for (int step = first; step <= last; ++step)
     {
-        if (step != first)  // 開始位置以外をクリア
+        if (step != first)  // Don't clear the start position
         {
             grid[note][step].isOn = false;
             grid[note][step].duration = 1;
         }
     }
 
-    // 新しい音符の長さを設定
+    // Set the new note length
     grid[note][first].isOn = true;
     grid[note][first].duration = last - first + 1;
 }
@@ -170,10 +192,11 @@ void SequencerGrid::setTempo(double newTempo)
 
 void SequencerGrid::startPlayback()
 {
-    currentPlayPosition = 0;
+    // Start from custom position if set
+    currentPlayPosition = useCustomPlayPosition ? customPlayPosition : 0;
     isPlaying = true;
     updateTimerInterval();
-    startTimer(60000.0 / (tempo * 4)); // 16分音符
+    startTimer(60000.0 / (tempo * 4)); // 16th note timing
 }
 
 void SequencerGrid::stopPlayback()
@@ -215,12 +238,12 @@ void SequencerGrid::timerCallback()
 {
     for (int note = 0; note < TOTAL_NOTES; ++note)
     {
-        // ノートオンイベントの処理
+        // Process note-on events
         if (grid[note][currentPlayPosition].isOn)
         {
             if (onNoteEvent)
             {
-                // ノートの長さ情報を含めてイベントを送信
+                // Send event with note length info
                 NoteEvent noteOn = {
                     note,
                     currentPlayPosition,
@@ -229,13 +252,13 @@ void SequencerGrid::timerCallback()
                 };
                 onNoteEvent(noteOn);
 
-                // この音符の終了位置を記録
+                // Record the end position of this note
                 int endPosition = (currentPlayPosition + grid[note][currentPlayPosition].duration) % totalSteps;
                 activeNotes[note] = {currentPlayPosition, endPosition};
             }
         }
 
-        // アクティブなノートの終了をチェック
+        // Check for note endings
         auto it = activeNotes.find(note);
         if (it != activeNotes.end())
         {
@@ -243,11 +266,11 @@ void SequencerGrid::timerCallback()
             {
                 if (onNoteEvent)
                 {
-                    // ノートオフイベントを送信
+                    // Send note-off event
                     NoteEvent noteOff = {
                         note,
                         currentPlayPosition,
-                        0,  // ノートオフの場合、長さは0
+                        0,  // Zero duration for note off
                         false  // Note Off
                     };
                     onNoteEvent(noteOff);
@@ -276,15 +299,23 @@ void SequencerGrid::updateTimerInterval()
     if (isPlaying)
     {
         stopTimer();
-        startTimer(60000.0 / (tempo * 4)); // 16分音符
+        startTimer(60000.0 / (tempo * 4)); // 16th note timing
     }
 }
 
 bool SequencerGrid::keyPressed(const juce::KeyPress& key, juce::Component* originatingComponent)
 {
-    if (key.isKeyCode(juce::KeyPress::backspaceKey))
+    if (key.isKeyCode(KeyConfig::KEY_DELETE_NOTES))
     {
         clearSelectedNotes();
+        return true;
+    }
+    else if (key.isKeyCode(KeyConfig::KEY_PLAYBACK_TOGGLE))
+    {
+        if (isPlaying)
+            stopPlayback();
+        else
+            startPlayback();
         return true;
     }
     return false;
@@ -309,7 +340,7 @@ void SequencerGrid::clearSelectedNotes()
 
 void SequencerGrid::selectNotesInRange(int startStep, int startNote, int endStep, int endNote)
 {
-    // まず全ての選択を解除
+    // Clear all selections first
     for (auto& row : grid)
     {
         for (auto& note : row)
@@ -318,48 +349,98 @@ void SequencerGrid::selectNotesInRange(int startStep, int startNote, int endStep
         }
     }
 
-    // 選択範囲の正規化
+    // Normalize selection range
     int minStep = std::min(startStep, endStep);
     int maxStep = std::max(startStep, endStep);
     int minNote = std::min(startNote, endNote);
     int maxNote = std::max(startNote, endNote);
 
-    // 範囲内のノートを選択
+    // Select notes within range
     for (int note = minNote; note <= maxNote; ++note)
     {
-        for (int step = minStep; step <= maxStep; ++step)
+        for (int step = 0; step < totalSteps; ++step)
         {
             if (grid[note][step].isOn)
             {
-                grid[note][step].isSelected = true;
+                // Calculate note start and end positions
+                int noteEnd = step + grid[note][step].duration - 1;
+                
+                // Check if the note overlaps with selection range
+                // A note overlaps with selection if:
+                // 1. Note start is within selection
+                // 2. Note end is within selection
+                // 3. Note completely encompasses selection
+                if ((step <= maxStep && step >= minStep) ||    // Note start within range
+                    (noteEnd <= maxStep && noteEnd >= minStep) ||    // Note end within range
+                    (step <= minStep && noteEnd >= maxStep))   // Note encompasses selection
+                {
+                    grid[note][step].isSelected = true;
+                }
             }
         }
     }
 }
 
-// グリッドコンテンツの描画
+// GridContent drawing
 void SequencerGrid::GridContent::paint(juce::Graphics& g)
 {
-    g.fillAll(juce::Colours::black);
+    // 背景色を少し明るい黒に変更
+    g.fillAll(juce::Colour(30, 30, 30));
 
-    // グリッド線を描画
-    g.setColour(juce::Colours::darkgrey);
+    // グリッドの基本線
+    g.setColour(juce::Colours::darkgrey.withAlpha(0.3f));
     
-    // 縦線（小節線は太く）
+    // 垂直線（小節と拍の区切り）
     for (int x = 0; x <= totalSteps; ++x)
     {
-        float lineThickness = (x % STEPS_PER_BAR == 0) ? 2.0f : 0.5f;
-        g.drawVerticalLine(x * GRID_CELL_SIZE, 0.0f, (float)(TOTAL_NOTES * GRID_CELL_SIZE));
+        if (x % STEPS_PER_BAR == 0)
+        {
+            // 小節頭の線（太く、明るい色）
+            g.setColour(juce::Colours::white.withAlpha(0.7f));
+            juce::Path path;
+            path.addLineSegment(juce::Line<float>(x * GRID_CELL_SIZE, 0.0f, x * GRID_CELL_SIZE, (float)(TOTAL_NOTES * GRID_CELL_SIZE)), 1.8f);
+            g.strokePath(path, juce::PathStrokeType(1.8f));
+        }
+        else if (x % 4 == 0)  // 拍頭（4分音符の区切り）
+        {
+            // 拍頭の線（中程度の太さ）
+            g.setColour(juce::Colours::white.withAlpha(0.4f));
+            juce::Path path;
+            path.addLineSegment(juce::Line<float>(x * GRID_CELL_SIZE, 0.0f, x * GRID_CELL_SIZE, (float)(TOTAL_NOTES * GRID_CELL_SIZE)), 0.8f);
+            g.strokePath(path, juce::PathStrokeType(0.8f));
+        }
+        else
+        {
+            // 通常のグリッド線
+            g.setColour(juce::Colours::darkgrey.withAlpha(0.3f));
+            juce::Path path;
+            path.addLineSegment(juce::Line<float>(x * GRID_CELL_SIZE, 0.0f, x * GRID_CELL_SIZE, (float)(TOTAL_NOTES * GRID_CELL_SIZE)), 0.5f);
+            g.strokePath(path, juce::PathStrokeType(0.5f));
+        }
     }
 
-    // 横線（オクターブの境界は太く）
+    // 水平線（オクターブの区切り）
     for (int y = 0; y <= TOTAL_NOTES; ++y)
     {
-        float lineThickness = (y % NOTES_PER_OCTAVE == 0) ? 2.0f : 0.5f;
-        g.drawHorizontalLine(y * GRID_CELL_SIZE, 0.0f, (float)(totalSteps * GRID_CELL_SIZE));
+        if (y % NOTES_PER_OCTAVE == 0)
+        {
+            // オクターブの区切り線（やや薄く）
+            g.setColour(juce::Colours::white.withAlpha(0.4f));
+            juce::Path path;
+            path.addLineSegment(juce::Line<float>(0.0f, y * GRID_CELL_SIZE, (float)(totalSteps * GRID_CELL_SIZE), y * GRID_CELL_SIZE), 0.8f);
+            g.strokePath(path, juce::PathStrokeType(0.8f));
+        }
+        else
+        {
+            // 通常の水平線
+            g.setColour(juce::Colours::darkgrey.withAlpha(0.3f));
+            juce::Path path;
+            path.addLineSegment(juce::Line<float>(0.0f, y * GRID_CELL_SIZE, (float)(totalSteps * GRID_CELL_SIZE), y * GRID_CELL_SIZE), 0.5f);
+            g.strokePath(path, juce::PathStrokeType(0.5f));
+        }
     }
 
-    // ノートを描画
+    // ノートの描画
     for (int note = 0; note < TOTAL_NOTES; ++note)
     {
         for (int step = 0; step < totalSteps; ++step)
@@ -373,46 +454,47 @@ void SequencerGrid::GridContent::paint(juce::Graphics& g)
                     GRID_CELL_SIZE - 2
                 );
 
-                // ノートの基本的な矩形を描画
-                g.setColour(juce::Colours::lightblue);
-                g.fillRect(noteRect);
-
-                // 選択状態の表示
+                // ノートの色設定
                 if (grid[note][step].isSelected)
                 {
-                    // 点線の枠を描画
-                    float dashLengths[2] = { 2.0f, 2.0f };
-                    g.setColour(juce::Colours::white.withAlpha(0.7f));
-                    g.drawDashedLine(juce::Line<float>(noteRect.getX(), noteRect.getY(), 
-                                                      noteRect.getRight(), noteRect.getY()),
-                                   dashLengths, 2);
-                    g.drawDashedLine(juce::Line<float>(noteRect.getRight(), noteRect.getY(),
-                                                      noteRect.getRight(), noteRect.getBottom()),
-                                   dashLengths, 2);
-                    g.drawDashedLine(juce::Line<float>(noteRect.getRight(), noteRect.getBottom(),
-                                                      noteRect.getX(), noteRect.getBottom()),
-                                   dashLengths, 2);
-                    g.drawDashedLine(juce::Line<float>(noteRect.getX(), noteRect.getBottom(),
-                                                      noteRect.getX(), noteRect.getY()),
-                                   dashLengths, 2);
+                    g.setColour(juce::Colours::lightblue.brighter(0.3f));
+                }
+                else
+                {
+                    g.setColour(juce::Colours::lightblue);
+                }
+                g.fillRect(noteRect);
 
-                    // 斜線パターンを描画
-                    g.setColour(juce::Colours::white.withAlpha(0.2f));
-                    for (float x = noteRect.getX(); x < noteRect.getRight(); x += 4.0f)
-                    {
-                        g.drawLine(x, noteRect.getY(),
-                                 x + noteRect.getHeight(), noteRect.getBottom());
-                    }
+                // 選択されたノートの枠線
+                if (grid[note][step].isSelected)
+                {
+                    g.setColour(juce::Colours::lightblue.darker(0.5f));
+                    g.drawRect(noteRect, 2.0f);
                 }
             }
         }
     }
 
-    // 再生位置を表示
+    // 再生位置の表示
     if (isPlaying)
     {
-        g.setColour(juce::Colours::yellow.withAlpha(0.5f));
+        g.setColour(juce::Colours::yellow.withAlpha(0.3f));
         g.fillRect(currentPlayPosition * GRID_CELL_SIZE, 0,
                   GRID_CELL_SIZE, TOTAL_NOTES * GRID_CELL_SIZE);
+    }
+
+    // カスタム再生位置マーカーの表示
+    if (useCustomPlayPosition)
+    {
+        g.setColour(juce::Colours::green.withAlpha(0.2f));
+        g.fillRect(customPlayPosition * GRID_CELL_SIZE, 0,
+                  GRID_CELL_SIZE, TOTAL_NOTES * GRID_CELL_SIZE);
+
+        // 三角形マーカー
+        g.setColour(juce::Colours::green);
+        juce::Path triangle;
+        int x = customPlayPosition * GRID_CELL_SIZE + (GRID_CELL_SIZE / 2);
+        triangle.addTriangle(x - 5, 0, x + 5, 0, x, 10);
+        g.fillPath(triangle);
     }
 }

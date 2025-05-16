@@ -54,6 +54,8 @@ private:
     std::vector<std::vector<Note>> grid;
     std::map<int, ActiveNote> activeNotes;  // ノートナンバーをキーとしたアクティブなノートの管理
     int currentPlayPosition = 0;
+    int customPlayPosition = 0;      // カスタム再生開始位置
+    bool useCustomPlayPosition = false; // カスタム再生位置を使用するかどうか
     double tempo = 120.0;
     bool isPlaying = false;
 
@@ -75,10 +77,14 @@ private:
         int& currentPlayPosition;
         bool& isPlaying;
         const int& totalSteps;
+        bool& useCustomPlayPosition;
+        int& customPlayPosition;
 
-        GridContent(std::vector<std::vector<Note>>& g, int& pos, bool& playing, const int& steps)
-            : grid(g), currentPlayPosition(pos), isPlaying(playing), totalSteps(steps) {}
-    } gridContent{grid, currentPlayPosition, isPlaying, totalSteps};
+        GridContent(std::vector<std::vector<Note>>& g, int& pos, bool& playing, const int& steps,
+                   bool& useCustomPos, int& customPos)
+            : grid(g), currentPlayPosition(pos), isPlaying(playing), totalSteps(steps),
+              useCustomPlayPosition(useCustomPos), customPlayPosition(customPos) {}
+    } gridContent{grid, currentPlayPosition, isPlaying, totalSteps, useCustomPlayPosition, customPlayPosition};
 
     juce::Viewport viewport;
 
