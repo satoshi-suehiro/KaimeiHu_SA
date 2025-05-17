@@ -1,4 +1,4 @@
-#include "MainComponent.h"
+﻿#include "MainComponent.h"
 
 class MIDISequencerApplication : public juce::JUCEApplication
 {

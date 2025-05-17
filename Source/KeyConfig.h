@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 
 namespace KeyConfig
 {
@@ -11,12 +11,12 @@ namespace KeyConfig
     // 再生/停止のキー設定
     static constexpr int KEY_PLAYBACK_TOGGLE = KeyCodes::SPACE;
 
-    // 再生位置設定のキー設定
+    // 再生位置設定用のキー設定
     static constexpr char KEY_SET_PLAYHEAD = 's';
 
-    // 連続16分音符入力のキー設定
+    // 連続入力モードのキー設定
     static constexpr char KEY_CONTINUOUS_INPUT = 'c';
 
-    // 選択したノートの削除
+    // 選択したノート削除
     static constexpr int KEY_DELETE_NOTES = KeyCodes::BACKSPACE;
 } 

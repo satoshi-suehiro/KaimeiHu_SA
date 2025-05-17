@@ -1,4 +1,4 @@
-#include "MainComponent.h"
+﻿#include "MainComponent.h"
 
 MainComponent::MainComponent()
 {
@@ -16,7 +16,7 @@ MainComponent::MainComponent()
     tempoLabel.attachToComponent(&tempoSlider, true);
     addAndMakeVisible(tempoLabel);
 
-    // Bars slider settings
+    // 小節スライダーの設定
     barsSlider.setRange(1, 16, 1);
     barsSlider.setValue(4, juce::dontSendNotification);
     barsSlider.setTextBoxStyle(juce::Slider::TextBoxRight, false, 50, 20);
@@ -30,13 +30,19 @@ MainComponent::MainComponent()
     playButton.setToggleState(false, juce::dontSendNotification);
     addAndMakeVisible(playButton);
 
-    // Register for keyboard events
+    // ループボタンの設定
+    loopButton.setButtonText("Loop");
+    loopButton.setToggleState(false, juce::dontSendNotification);
+    loopButton.setColour(juce::TextButton::buttonOnColourId, juce::Colours::green);
+    addAndMakeVisible(loopButton);
+
+    // キーボードイベントの登録
     setWantsKeyboardFocus(true);
 
-    // MIDI output device settings
+    // MIDI出力デバイスの設定
     auto midiOutputs = juce::MidiOutput::getAvailableDevices();
 
-    // Add available MIDI devices to combo box
+    // 利用可能なMIDIデバイスをコンボボックスに追加
     for (const auto& device : midiOutputs)
     {
         midiDeviceBox.addItem(device.name, midiDeviceBox.getNumItems() + 1);
@@ -44,11 +50,11 @@ MainComponent::MainComponent()
     midiDeviceBox.onChange = [this] { updateMidiOutput(); };
     addAndMakeVisible(midiDeviceBox);
 
-    // Select default MIDI device
+    // デフォルトのMIDIデバイスを選択
     for (int i = 0; i < midiOutputs.size(); ++i)
     {
         const auto& device = midiOutputs[i];
-        // Prioritize loopMIDI or Microsoft GS Wavetable Synth
+        // loopMIDIまたはMicrosoft GS Wavetable Synthを優先
         if (device.name.containsIgnoreCase("loop") ||
             device.name.containsIgnoreCase("microsoft gs"))
         {
@@ -57,7 +63,7 @@ MainComponent::MainComponent()
         }
     }
 
-    // Initialize MIDI output device
+    // MIDI出力デバイスの初期化
     updateMidiOutput();
 
     tempoSlider.onValueChange = [this]
@@ -87,18 +93,24 @@ MainComponent::MainComponent()
         }
     };
 
+    loopButton.onClick = [this]
+    {
+        loopButton.setToggleState(!loopButton.getToggleState(), juce::dontSendNotification);
+        sequencerGrid->setLoopEnabled(loopButton.getToggleState());
+    };
+
     sequencerGrid->onNoteEvent = [this](const SequencerGrid::NoteEvent& event)
     {
         if (midiOutput != nullptr)
         {
             if (event.isOn)
             {
-                // Send Note On message
+                // Note Onメッセージを送信
                 midiOutput->sendMessageNow(juce::MidiMessage::noteOn(1, event.pitch, (juce::uint8) 100));
             }
             else
             {
-                // Send Note Off message
+                // Note Offメッセージを送信
                 midiOutput->sendMessageNow(juce::MidiMessage::noteOff(1, event.pitch));
             }
         }
@@ -120,7 +132,7 @@ void MainComponent::createTimeSignatureControls()
     {
         auto controls = std::make_unique<TimeSignatureControls>();
 
-        // 分母（何分音符か）の設定
+        // 拍子の分母（音符の種類）の設定
         controls->denominatorBox.addItem("Whole Note", 1);
         controls->denominatorBox.addItem("Half Note", 2);
         controls->denominatorBox.addItem("Quarter Note", 3);
@@ -130,24 +142,24 @@ void MainComponent::createTimeSignatureControls()
         controls->denominatorBox.addItem("64th Note", 7);
         controls->denominatorBox.setSelectedId(3, juce::dontSendNotification); // デフォルトは4分音符
 
-        // 分子（拍数）の設定
+        // 拍子の分子（拍数）の設定
         for (int j = 1; j <= 12; ++j)
         {
             controls->numeratorBox.addItem(juce::String(j), j);
         }
         controls->numeratorBox.setSelectedId(4, juce::dontSendNotification); // デフォルトは4拍
 
-        // 分割数の設定
+        // 細分数の設定
         for (int j = 1; j <= 16; ++j)
         {
             controls->subdivisionBox.addItem(juce::String(j), j);
         }
-        controls->subdivisionBox.setSelectedId(4, juce::dontSendNotification); // デフォルトは4分割
+        controls->subdivisionBox.setSelectedId(4, juce::dontSendNotification); // デフォルトは4細分
 
         // 小節番号のラベル
         controls->barLabel.setText("Bar " + juce::String(i + 1), juce::dontSendNotification);
 
-        // コンポーネントの追加
+        // コントロールを表示
         addAndMakeVisible(controls->denominatorBox);
         addAndMakeVisible(controls->numeratorBox);
         addAndMakeVisible(controls->subdivisionBox);
@@ -182,7 +194,7 @@ void MainComponent::updateTimeSignature(int barIndex)
             default: denominator = TimeSignatureDenominator::QUARTER_NOTE;
         }
 
-        // 拍子の設定
+        // 拍子を設定
         TimeSignature timeSig(
             denominator,
             controls->numeratorBox.getSelectedId(),
@@ -229,6 +241,7 @@ void MainComponent::resized()
     // 上部コントロールの配置
     tempoSlider.setBounds(topArea.removeFromLeft(200).withTrimmedLeft(50));
     playButton.setBounds(topArea.removeFromLeft(100).reduced(5));
+    loopButton.setBounds(topArea.removeFromLeft(100).reduced(5));  // ループボタンの配置
     midiDeviceBox.setBounds(topArea.removeFromLeft(200).reduced(5));
 
     // 小節数スライダーの配置
@@ -244,7 +257,7 @@ void MainComponent::resized()
         // 小節番号ラベル
         controls->barLabel.setBounds(controlArea.removeFromTop(15));
         
-        // 分母、分子、分割数のコンボボックス
+        // 分母・分子・細分数のコンボボックス
         int comboWidth = controlArea.getWidth() / 3;
         controls->denominatorBox.setBounds(controlArea.removeFromLeft(comboWidth).reduced(2));
         controls->numeratorBox.setBounds(controlArea.removeFromLeft(comboWidth).reduced(2));

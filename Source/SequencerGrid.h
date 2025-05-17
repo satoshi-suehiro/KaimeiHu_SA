@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 
 #include <juce_gui_extra/juce_gui_extra.h>
 #include "TimeSignature.h"
@@ -8,28 +8,7 @@ class SequencerGrid : public juce::Component,
                      public juce::KeyListener
 {
 public:
-    SequencerGrid(int numBars = 4);
-    ~SequencerGrid() override;
-
-    void paint(juce::Graphics&) override;
-    void resized() override;
-    void mouseDown(const juce::MouseEvent& event) override;
-    void mouseDrag(const juce::MouseEvent& event) override;
-    void mouseUp(const juce::MouseEvent& event) override;
-    bool keyPressed(const juce::KeyPress& key, juce::Component* originatingComponent) override;
-
-    void setTempo(double newTempo);
-    void startPlayback();
-    void stopPlayback();
-    void timerCallback() override;
-    void setNumBars(int newNumBars);
-    int getNumBars() const { return numBars; }
-
-    // 拍子関連の新しいメソッド
-    void setTimeSignature(int barIndex, const TimeSignature& timeSig);
-    TimeSignature getTimeSignature(int barIndex) const;
-    int getTotalTicks() const;  // 全小節の総tick数を計算
-
+    // ノートイベントの構造体
     struct NoteEvent {
         int pitch;
         int position;
@@ -37,12 +16,62 @@ public:
         bool isOn;
     };
 
+    // コンストラクタとデストラクタ
+    SequencerGrid(int numBars = 4);
+    ~SequencerGrid() override;
+
+    // Component のオーバーライド
+    void paint(juce::Graphics&) override;
+    void resized() override;
+    void mouseDown(const juce::MouseEvent& event) override;
+    void mouseDrag(const juce::MouseEvent& event) override;
+    void mouseUp(const juce::MouseEvent& event) override;
+    
+    // KeyListener のオーバーライド
+    bool keyPressed(const juce::KeyPress& key, juce::Component* originatingComponent) override;
+    
+    // Timer のオーバーライド
+    void timerCallback() override;
+
+    // 再生関連のメソッド
+    void setTempo(double newTempo);
+    void startPlayback();
+    void stopPlayback();
+    
+    // 小節関連のメソッド
+    void setNumBars(int newNumBars);
+    int getNumBars() const { return numBars; }
+
+    // 拍子関連のメソッド
+    void setTimeSignature(int barIndex, const TimeSignature& timeSig);
+    TimeSignature getTimeSignature(int barIndex) const;
+    int getTotalTicks() const;  // 全小節の総tick数を計算
+    
+    // ループ機能の制御
+    void setLoopEnabled(bool enabled) { isLoopEnabled = enabled; }
+    bool isLooping() const { return isLoopEnabled; }
+
+    // ノート操作時のコールバック
     std::function<void(const NoteEvent&)> onNoteEvent;
 
 private:
+    // 定数
     static constexpr int GRID_CELL_SIZE = 20;
     static constexpr int NOTES_PER_OCTAVE = 12;
     static constexpr int TOTAL_NOTES = 128;
+
+    // グリッドのノート情報
+    struct Note {
+        bool isOn = false;
+        int duration = 480;  // デフォルトは4分音符（480tick）
+        bool isSelected = false;
+    };
+
+    // アクティブなノートの情報
+    struct ActiveNote {
+        int startTick;
+        int endTick;
+    };
 
     // ノートイベントの事前計算用構造体
     struct PrecalculatedNoteEvent {
@@ -60,51 +89,21 @@ private:
         int barTicks;       // 小節のtick数
     };
 
-    std::vector<PrecalculatedNoteEvent> precalculatedEvents;  // 事前計算されたイベントリスト
-    std::vector<PrecalculatedBarEvent> precalculatedBarEvents;  // 事前計算された小節変更イベントリスト
-    double accumulatedTimeMs = 0.0;  // 累積経過時間（ミリ秒）
-    double msPerTick = 0.0;          // 1tickあたりの時間（ミリ秒）
-    int currentBarIndex = 0;         // 現在の小節インデックス
-
-    int numBars;
-    std::vector<TimeSignature> timeSignatures;  // 小節ごとの拍子情報
-    int totalTicks;  // 全小節の総tick数
-
-    struct Note {
-        bool isOn = false;
-        int duration = 480;  // デフォルトは4分音符（480tick）
-        bool isSelected = false;
-    };
-
-    struct ActiveNote {
-        int startTick;
-        int endTick;
-    };
-
-    std::vector<std::vector<Note>> grid;  // グリッドデータ（tickベース）
-    std::map<int, ActiveNote> activeNotes;
-    int currentPlayTick = 0;
-    int customPlayTick = 0;
-    bool useCustomPlayPosition = false;
-    double tempo = 120.0;
-    bool isPlaying = false;
-    
-    // 時間計測用の変数
-    double lastTimeMs = 0.0;
-    double fractionalTick = 0.0;
-
-    // ドラッグ操作用の変数
-    bool isDragging = false;
-    int dragStartTick = -1;
-    int dragStartNote = -1;
-    int dragEndTick = -1;
-    int dragEndNote = -1;
-    bool isSelectionDrag = false;
-
     // グリッドコンテンツクラス
     class GridContent : public juce::Component
     {
     public:
+        GridContent(std::vector<std::vector<Note>>& g, int& pos, bool& playing,
+                   const std::vector<TimeSignature>& ts,
+                   bool& useCustomPos, int& customPos,
+                   const std::vector<PrecalculatedBarEvent>& barEvents,
+                   int& barIdx, bool& hasLoopPos, int& loopPos, int& displayPos)
+            : grid(g), currentPlayTick(pos), isPlaying(playing),
+              timeSignatures(ts), useCustomPlayPosition(useCustomPos),
+              customPlayTick(customPos), precalculatedBarEvents(barEvents),
+              currentBarIndex(barIdx), hasLoopStartPosition(hasLoopPos),
+              loopStartTick(loopPos), displayPlayTick(displayPos) {}
+
         void paint(juce::Graphics& g) override;
 
         std::vector<std::vector<Note>>& grid;
@@ -115,33 +114,71 @@ private:
         int& customPlayTick;
         const std::vector<PrecalculatedBarEvent>& precalculatedBarEvents;
         int& currentBarIndex;
+        bool& hasLoopStartPosition;
+        int& loopStartTick;
+        int& displayPlayTick;
+    };
 
-        GridContent(std::vector<std::vector<Note>>& g, int& pos, bool& playing,
-                   const std::vector<TimeSignature>& ts,
-                   bool& useCustomPos, int& customPos,
-                   const std::vector<PrecalculatedBarEvent>& barEvents,
-                   int& barIdx)
-            : grid(g), currentPlayTick(pos), isPlaying(playing),
-              timeSignatures(ts), useCustomPlayPosition(useCustomPos),
-              customPlayTick(customPos), precalculatedBarEvents(barEvents),
-              currentBarIndex(barIdx) {}
-    } gridContent{grid, currentPlayTick, isPlaying, timeSignatures,
-                 useCustomPlayPosition, customPlayTick,
-                 precalculatedBarEvents, currentBarIndex};
-
+    // メンバ変数
+    int numBars;
+    int totalTicks;  // 全小節の総tick数
+    double tempo = 120.0;
+    bool isPlaying = false;
+    
+    // グリッド関連
+    std::vector<std::vector<Note>> grid;  // グリッドデータ（tickベース）
+    std::vector<TimeSignature> timeSignatures;  // 小節ごとの拍子情報
+    
+    // 再生関連
+    int currentPlayTick = 0;
+    int customPlayTick = 0;
+    bool useCustomPlayPosition = false;
+    int previousTick = 0;      // 前回のtick値
+    int displayPlayTick = 0;   // 表示用の再生位置（tick）
+    
+    // ループ関連
+    bool isLoopEnabled = false;      // ループ機能の有効/無効
+    int loopStartTick = 0;           // ループ開始位置（tick）
+    bool hasLoopStartPosition = false;  // ループ開始位置が設定されているか
+    int allTicksPerLoop = 0;         // 1ループあたりの総tick数
+    
+    // イベント関連
+    std::vector<PrecalculatedNoteEvent> precalculatedEvents;  // 事前計算されたイベントリスト
+    std::vector<PrecalculatedBarEvent> precalculatedBarEvents;  // 事前計算された小節変更イベントリスト
+    int currentBarIndex = 0;         // 現在の小節インデックス
+    std::map<int, ActiveNote> activeNotes;
+    int currentEventIndex = 0;  // 現在処理中のイベントのインデックス
+    
+    // 時間計測用
+    double accumulatedTimeMs = 0.0;  // 累積経過時間（ミリ秒）
+    double msPerTick = 0.0;          // 1tickあたりの時間（ミリ秒）
+    double lastTimeMs = 0.0;
+    double fractionalTick = 0.0;
+    
+    // ドラッグ操作用
+    bool isDragging = false;
+    int dragStartTick = -1;
+    int dragStartNote = -1;
+    int dragEndTick = -1;
+    int dragEndNote = -1;
+    bool isSelectionDrag = false;
+    
+    // UI部品
     juce::Viewport viewport;
+    GridContent gridContent;
 
+    // プライベートメソッド
     void updateGridSize();
     int xToTick(int x) const;
     static int tickToX(int tick);
     int yToNote(int y) const;
     void updateTimerInterval();
-    void setNoteDuration(int note, int startTick, int endTick);
+    bool setNoteDuration(int note, int startTick, int endTick);
     void clearSelectedNotes();
     void selectNotesInRange(int startTick, int startNote, int endTick, int endNote);
     static int getBarFromTick(int tick, const std::vector<TimeSignature>& timeSignatures);
     int getTickInBar(int tick) const;
     void precalculateEvents();  // イベントの事前計算
-
+    
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SequencerGrid)
 };

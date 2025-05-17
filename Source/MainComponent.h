@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 
 #include <juce_gui_extra/juce_gui_extra.h>
 #include <juce_audio_utils/juce_audio_utils.h>
@@ -14,7 +14,7 @@ public:
     void paint(juce::Graphics&) override;
     void resized() override;
 
-    // キーボード入力処理
+    // キーボードイベントの処理
     bool keyPressed(const juce::KeyPress& key) override
     {
         // First let the sequencer handle it
@@ -39,20 +39,21 @@ private:
     juce::Slider tempoSlider;
     juce::Label tempoLabel;
     juce::TextButton playButton;
+    juce::TextButton loopButton;
     juce::ComboBox midiDeviceBox;
     std::unique_ptr<juce::MidiOutput> midiOutput;
     double tempo = 120.0;
 
-    // Bar count control
+    // 小節数コントロール
     juce::Label barsLabel;
     juce::Slider barsSlider;
 
-    // 拍子設定用のUIコンポーネント
+    // 拍子設定用のUIコントロール
     struct TimeSignatureControls
     {
-        juce::ComboBox denominatorBox;    // 分母（何分音符か）
-        juce::ComboBox numeratorBox;      // 分子（拍数）
-        juce::ComboBox subdivisionBox;    // 分割数
+        juce::ComboBox denominatorBox;    // 拍子の分母（音符の種類）
+        juce::ComboBox numeratorBox;      // 拍子の分子（拍数）
+        juce::ComboBox subdivisionBox;    // 細分数
         juce::Label barLabel;             // 小節番号
     };
     std::vector<std::unique_ptr<TimeSignatureControls>> timeSignatureControls;
