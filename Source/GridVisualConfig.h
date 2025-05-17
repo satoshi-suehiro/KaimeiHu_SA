@@ -36,4 +36,14 @@ namespace GridVisualConfig
     static constexpr float SELECTED_NOTE_BRIGHTNESS = 0.3f;  // 選択時に明るくする度合い
     static constexpr float SELECTED_NOTE_BORDER_DARKNESS = 0.5f;  // 枠線を暗くする度合い
     static constexpr float SELECTED_NOTE_BORDER_THICKNESS = 2.0f;  // 枠線の太さ
+    
+    // ループマーカーの設定
+    static constexpr float LOOP_MARKER_THICKNESS = 3.0f;  // ループマーカーの太さ
+    static constexpr uint8_t LOOP_MARKER_COLOR_R = 50;   // 緑
+    static constexpr uint8_t LOOP_MARKER_COLOR_G = 200;
+    static constexpr uint8_t LOOP_MARKER_COLOR_B = 50;
+    static constexpr float LOOP_MARKER_ALPHA = 0.8f;
+
+    // ループカウント表示の設定
+    static constexpr float LOOP_COUNT_FONT_SIZE = 14.0f;
 } 

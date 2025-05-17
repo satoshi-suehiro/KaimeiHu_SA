@@ -7,7 +7,7 @@ SequencerGrid::SequencerGrid(int bars)
       gridContent(grid, currentPlayTick, isPlaying, timeSignatures,
                  useCustomPlayPosition, customPlayTick,
                  precalculatedBarEvents, currentBarIndex,
-                 hasLoopStartPosition, loopStartTick, displayPlayTick)
+                 displayPlayTick, currentLoopIteration, loopMarkers)
 {
     // デフォルトの拍子を4/4拍子、4小節に設定
     timeSignatures.resize(bars, TimeSignature());
@@ -60,31 +60,14 @@ void SequencerGrid::mouseDown(const juce::MouseEvent& event)
     dragStartTick = (rawTick / ticksPerSubdivision) * ticksPerSubdivision;
     dragStartNote = rawNote;
 
-    // 再生位置設定キーが押されている場合
+    // 再生位置設定キーが押されている場合（ループマーカー設定）
     if (juce::KeyPress::isKeyCurrentlyDown(KeyConfig::KEY_SET_PLAYHEAD))
     {
         if (dragStartTick >= 0 && dragStartTick < totalTicks)
         {
             // 小節開始位置でドラッグ
             int bar = getBarFromTick(dragStartTick, timeSignatures);
-            int barStartTick = 0;
-            for (int i = 0; i < bar; ++i)
-            {
-                barStartTick += timeSignatures[i].getTotalTicks();
-            }
-
-            if (hasLoopStartPosition && loopStartTick == barStartTick)
-            {
-                // 同じ小節開始位置を選択した場合は解除
-                hasLoopStartPosition = false;
-                loopStartTick = 0;
-            }
-            else
-            {
-                // 新しい開始位置を設定
-                hasLoopStartPosition = true;
-                loopStartTick = barStartTick;
-            }
+            toggleLoopMarker(bar);
             gridContent.repaint();
             return;
         }
@@ -306,10 +289,12 @@ void SequencerGrid::startPlayback()
     currentPlayTick = 0;  // 常に0から開始
     accumulatedTimeMs = 0.0;  // 常に0から開始
     isPlaying = true;
+    currentLoopIteration = 1;  // ループ回数を初期化
     
     // イベントを事前計算
     precalculatedEvents.clear();
     precalculatedBarEvents.clear();
+    precalculatedLoopEvents.clear();
     
     // 1tickあたりの時間を計算
     double msPerBeat = 60000.0 / tempo;  // 1拍あたりの時間（ミリ秒）
@@ -360,54 +345,15 @@ void SequencerGrid::startPlayback()
         }
     }
 
-    // ループ開始位置が設定されている場合はイベントのtickを調整
-    if (hasLoopStartPosition)
+    // ループマーカーのループカウントをリセット
+    for (auto& marker : loopMarkers)
     {
-        // イベントのtickからloopStartTickを引く
-        for (auto& event : precalculatedEvents)
-        {
-            event.tick -= loopStartTick;
-        }
-
-        // 小節変更イベントのtickも調整
-        for (auto& barEvent : precalculatedBarEvents)
-        {
-            barEvent.tick -= loopStartTick;
-            barEvent.barStartTick -= loopStartTick;
-        }
-
-        // 負のtickを持つイベントを削除
-        precalculatedEvents.erase(
-            std::remove_if(precalculatedEvents.begin(), precalculatedEvents.end(),
-                [](const PrecalculatedNoteEvent& event) { return event.tick < 0; }),
-            precalculatedEvents.end()
-        );
-
-        // 負のtickを持つ小節変更イベントを削除
-        precalculatedBarEvents.erase(
-            std::remove_if(precalculatedBarEvents.begin(), precalculatedBarEvents.end(),
-                [](const PrecalculatedBarEvent& event) { return event.tick < 0; }),
-            precalculatedBarEvents.end()
-        );
-
-        // 小節変更イベントが空の場合は、ループ開始位置の小節を追加
-        if (precalculatedBarEvents.empty())
-        {
-            int barForLoopStart = getBarFromTick(loopStartTick, timeSignatures);
-            int tickInBar = getTickInBar(loopStartTick);
-            int remainingBarTicks = timeSignatures[barForLoopStart].getTotalTicks() - tickInBar;
-            
-            precalculatedBarEvents.push_back({
-                0,                  // tick = 0に調整済み
-                barForLoopStart,    // ループ開始位置の小節番号
-                0,                  // barStartTick = 0に調整済み
-                remainingBarTicks   // 残りの小節のtick数
-            });
-        }
-
-        // ループ開始位置以降のtick数を計算
-        allTicksPerLoop = getTotalTicks() - loopStartTick;
+        // ループカウントを初期値に戻す
+        marker.loopCount = marker.initialLoopCount;
     }
+
+    // ループマーカーからループイベントを事前計算
+    precalculateLoopEvents();
 
     // イベントをtick順にソート
     std::sort(precalculatedEvents.begin(), precalculatedEvents.end(),
@@ -423,6 +369,7 @@ void SequencerGrid::startPlayback()
     
     // 現在のイベントインデックスを初期化
     currentEventIndex = 0;
+    currentLoopEventIndex = 0;
     previousTick = currentPlayTick;
     
     // タイマーを開始
@@ -509,20 +456,22 @@ void SequencerGrid::timerCallback()
     // 現在のtickを計算（累積経過時間から）
     int totalTicksElapsed = static_cast<int>(accumulatedTimeMs / msPerTick);
     
-    // ループを考慮した現在のtickを計算
-    int currentTick;
-    if (isLoopEnabled)
+    // 現在のtickを計算
+    displayPlayTick = currentPlayTick = totalTicksElapsed;
+    
+    // 局所的なループマーカーの処理（LoopMarkerとLoopCountに基づく処理）
+    // この処理は全体自動リスタート設定に関わらず実行される
+    processLoopEvents(currentPlayTick);
+    
+    // 曲の最後に到達した場合の処理
+    if (currentPlayTick >= totalTicks)
     {
-        // 累積tickをallTicksPerLoopで割った余りを計算
-        currentTick = totalTicksElapsed % allTicksPerLoop;
-        
-        // 表示用のtick位置を計算（loopStartTickを加算）
-        displayPlayTick = currentTick + (hasLoopStartPosition ? loopStartTick : 0);
-        
-        // ループした場合、tickが小さくなったらイベントインデックスをリセット
-        if (currentTick < previousTick)
+        if (isAutoRestartEnabled())
         {
-            // ループ時にイベントインデックスをリセット
+            // 全体自動リスタートが有効の場合は最初に戻る
+            currentPlayTick = 0;
+            displayPlayTick = 0;
+            accumulatedTimeMs = 0;
             currentEventIndex = 0;
             
             // アクティブなノートをクリア
@@ -532,7 +481,7 @@ void SequencerGrid::timerCallback()
                 {
                     NoteEvent noteOff = {
                         note.first,
-                        allTicksPerLoop - 1,
+                        totalTicks - 1,
                         0,
                         false
                     };
@@ -540,24 +489,32 @@ void SequencerGrid::timerCallback()
                 }
             }
             activeNotes.clear();
+            
+            // ループマーカーのカウントをリセット
+            for (auto& marker : loopMarkers)
+            {
+                marker.loopCount = marker.initialLoopCount;
+            }
+            
+            // ループイベントを再計算
+            precalculateLoopEvents();
+            
+            // ループ回数をインクリメント
+            currentLoopIteration++;
         }
-    }
-    else
-    {
-        currentTick = totalTicksElapsed;
-        displayPlayTick = currentTick;
-        if (currentTick >= allTicksPerLoop)
+        else
         {
+            // 全体自動リスタートが無効の場合は再生を停止
             stopPlayback();
             return;
         }
     }
 
-    // 小節変更イベントを検索（currentTickを使用）
+    // 小節変更イベントを検索
     int foundBarIndex = -1;
     for (const auto& barEvent : precalculatedBarEvents)
     {
-        if (barEvent.tick <= currentTick && barEvent.tick + barEvent.barTicks > currentTick)
+        if (barEvent.tick <= currentPlayTick && barEvent.tick + barEvent.barTicks > currentPlayTick)
         {
             foundBarIndex = barEvent.barIndex;
             break;
@@ -571,9 +528,9 @@ void SequencerGrid::timerCallback()
         gridContent.repaint();
     }
 
-    // 現在のtickまでのイベントを処理（currentTickを使用）
+    // 現在のtickまでのイベントを処理
     while (currentEventIndex < precalculatedEvents.size() && 
-           precalculatedEvents[currentEventIndex].tick <= currentTick)
+           precalculatedEvents[currentEventIndex].tick <= currentPlayTick)
     {
         const auto& event = precalculatedEvents[currentEventIndex];
         
@@ -581,7 +538,7 @@ void SequencerGrid::timerCallback()
         {
             NoteEvent noteEvent = {
                 event.note,
-                event.tick + (hasLoopStartPosition ? loopStartTick : 0),  // イベントのtickにloopStartTickを加算
+                event.tick,
                 event.duration,
                 event.isOn
             };
@@ -600,9 +557,65 @@ void SequencerGrid::timerCallback()
         currentEventIndex++;
     }
 
-    previousTick = currentTick;
-    currentPlayTick = currentTick;  // 内部的な再生位置はcurrentTickを使用
+    previousTick = currentPlayTick;
     gridContent.repaint();
+}
+
+void SequencerGrid::processLoopEvents(int currentTick)
+{
+    // ループイベントがない場合
+    if (precalculatedLoopEvents.empty())
+        return;
+
+    // 現在のtickに対応するループイベントを探す
+    for (size_t i = 0; i < precalculatedLoopEvents.size(); ++i)
+    {
+        const auto& loopEvent = precalculatedLoopEvents[i];
+        
+        if (previousTick < loopEvent.tick && currentTick >= loopEvent.tick)
+        {
+            // このループイベントにはまだループ回数が残っているか？
+            if (loopEvent.remainingLoops > 0)
+            {
+                // 残りループ回数を減らす
+                precalculatedLoopEvents[i].remainingLoops--;
+                
+                // 指定位置に戻る
+                currentPlayTick = loopEvent.targetTick;
+                displayPlayTick = loopEvent.targetTick;
+                accumulatedTimeMs = currentPlayTick * msPerTick;
+                
+                // ノートイベントのインデックスを更新
+                currentEventIndex = 0;
+                while (currentEventIndex < precalculatedEvents.size() && 
+                      precalculatedEvents[currentEventIndex].tick < currentPlayTick)
+                {
+                    currentEventIndex++;
+                }
+                
+                // アクティブなノートをクリア
+                for (const auto& note : activeNotes)
+                {
+                    if (onNoteEvent)
+                    {
+                        NoteEvent noteOff = {
+                            note.first,
+                            loopEvent.tick,
+                            0,
+                            false
+                        };
+                        onNoteEvent(noteOff);
+                    }
+                }
+                activeNotes.clear();
+                
+                // ループ回数をインクリメント
+                currentLoopIteration++;
+                
+                break;
+            }
+        }
+    }
 }
 
 int SequencerGrid::xToTick(int x) const
@@ -861,6 +874,32 @@ void SequencerGrid::GridContent::paint(juce::Graphics& g)
             tick += timeSig.getTicksPerSubdivision();
         }
 
+        // ループマーカーの描画
+        auto it = std::find_if(loopMarkers.begin(), loopMarkers.end(),
+                             [bar](const LoopMarker& marker) {
+                                 return marker.barIndex == bar;
+                             });
+        
+        if (it != loopMarkers.end())
+        {
+            // ループマーカーがある小節線を強調表示
+            g.setColour(juce::Colour(
+                GridVisualConfig::LOOP_MARKER_COLOR_R,
+                GridVisualConfig::LOOP_MARKER_COLOR_G,
+                GridVisualConfig::LOOP_MARKER_COLOR_B,
+                GridVisualConfig::LOOP_MARKER_ALPHA
+            ));
+            juce::Path markerPath;
+            markerPath.addLineSegment(juce::Line<float>(x, 0.0f, x, (float)(TOTAL_NOTES * GRID_CELL_SIZE)), 
+                                    GridVisualConfig::LOOP_MARKER_THICKNESS);
+            g.strokePath(markerPath, juce::PathStrokeType(GridVisualConfig::LOOP_MARKER_THICKNESS));
+            
+            // ループ回数を表示
+            g.setColour(juce::Colours::white);
+            g.setFont(GridVisualConfig::LOOP_COUNT_FONT_SIZE);
+            g.drawText("L:" + juce::String(it->loopCount), x + 5, 5, 40, 20, juce::Justification::left);
+        }
+
         x += barWidth;
     }
 
@@ -951,18 +990,11 @@ void SequencerGrid::GridContent::paint(juce::Graphics& g)
         int playX = SequencerGrid::tickToX(displayPlayTick);
         g.setColour(juce::Colours::red);
         g.drawLine(playX, 0, playX, TOTAL_NOTES * GRID_CELL_SIZE, 2.0f);
-    }
-
-    // ループ開始位置の表示（小節開始位置）
-    if (hasLoopStartPosition && !isPlaying)
-    {
-        int barStartTick = loopStartTick;
-        int bar = SequencerGrid::getBarFromTick(barStartTick, timeSignatures);
-        int barWidth = SequencerGrid::tickToX(timeSignatures[bar].getTotalTicks());
-        int xPos = SequencerGrid::tickToX(barStartTick);
-
-        g.setColour(juce::Colours::green.withAlpha(0.2f));
-        g.fillRect(xPos, 0, barWidth, TOTAL_NOTES * GRID_CELL_SIZE);
+        
+        // ループ回数を表示
+        g.setColour(juce::Colours::white);
+        g.setFont(16.0f);
+        g.drawText("Loop: " + juce::String(currentLoopIteration), 10, 10, 100, 20, juce::Justification::left);
     }
 }
 
@@ -989,4 +1021,125 @@ void SequencerGrid::setTimeSignature(int barIndex, const TimeSignature& timeSig)
         updateGridSize();
         gridContent.repaint();
     }
+}
+
+// ループマーカーをトグルする
+void SequencerGrid::toggleLoopMarker(int barIndex)
+{
+    if (barIndex < 0 || barIndex >= numBars)
+        return;
+
+    // 既存のマーカーを探す
+    auto it = std::find_if(loopMarkers.begin(), loopMarkers.end(),
+                          [barIndex](const LoopMarker& marker) {
+                              return marker.barIndex == barIndex;
+                          });
+
+    if (it != loopMarkers.end())
+    {
+        // マーカーが存在する場合は削除
+        loopMarkers.erase(it);
+    }
+    else
+    {
+        // マーカーが存在しない場合は追加
+        int tickPos = getTickPositionForBar(barIndex);
+        loopMarkers.push_back({barIndex, 1, 1, tickPos});
+    }
+}
+
+int SequencerGrid::getLoopMarkerCount(int barIndex) const
+{
+    auto it = std::find_if(loopMarkers.begin(), loopMarkers.end(),
+                         [barIndex](const LoopMarker& marker) {
+                             return marker.barIndex == barIndex;
+                         });
+
+    if (it != loopMarkers.end())
+        return it->loopCount;
+    
+    return 0;  // マーカーが存在しない場合
+}
+
+void SequencerGrid::setLoopMarkerCount(int barIndex, int count)
+{
+    if (count < 0)
+        return;
+
+    auto it = std::find_if(loopMarkers.begin(), loopMarkers.end(),
+                         [barIndex](const LoopMarker& marker) {
+                             return marker.barIndex == barIndex;
+                         });
+
+    if (it != loopMarkers.end())
+    {
+        it->loopCount = count;
+        it->initialLoopCount = count; // 初期値も更新
+    }
+}
+
+bool SequencerGrid::hasLoopMarker(int barIndex) const
+{
+    return std::any_of(loopMarkers.begin(), loopMarkers.end(),
+                      [barIndex](const LoopMarker& marker) {
+                          return marker.barIndex == barIndex;
+                      });
+}
+
+void SequencerGrid::clearAllLoopMarkers()
+{
+    loopMarkers.clear();
+    gridContent.repaint();
+}
+
+int SequencerGrid::getTickPositionForBar(int barIndex) const
+{
+    int tickPos = 0;
+    for (int i = 0; i < barIndex && i < timeSignatures.size(); ++i)
+    {
+        tickPos += timeSignatures[i].getTotalTicks();
+    }
+    return tickPos;
+}
+
+void SequencerGrid::precalculateLoopEvents()
+{
+    if (loopMarkers.empty())
+        return;
+
+    // ループマーカーをtick位置でソート
+    std::sort(loopMarkers.begin(), loopMarkers.end(), 
+             [](const LoopMarker& a, const LoopMarker& b) {
+                 return a.tickPosition < b.tickPosition;
+             });
+
+    // ループイベントを生成
+    for (size_t i = 0; i < loopMarkers.size(); ++i)
+    {
+        int endTick;
+        int targetTick = loopMarkers[i].tickPosition;
+        
+        // 次のマーカーか曲の終わりまでをループ範囲とする
+        if (i < loopMarkers.size() - 1)
+            endTick = loopMarkers[i + 1].tickPosition;
+        else
+            endTick = totalTicks;
+        
+        // ループイベントを追加
+        precalculatedLoopEvents.push_back({
+            endTick - 1,  // 終了tickの直前でループ
+            targetTick,   // 戻り先のtick
+            loopMarkers[i].loopCount  // ループ回数
+        });
+    }
+}
+
+int SequencerGrid::findNextLoopMarkerTick(int currentTick) const
+{
+    for (const auto& marker : loopMarkers)
+    {
+        if (marker.tickPosition > currentTick)
+            return marker.tickPosition;
+    }
+    return totalTicks;  // 次のマーカーがない場合は曲の終わり
 }

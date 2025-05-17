@@ -16,6 +16,14 @@ public:
         bool isOn;
     };
 
+    // ループマーカーの構造体
+    struct LoopMarker {
+        int barIndex;        // 小節番号
+        int loopCount;       // ループ回数
+        int initialLoopCount; // 初期ループ回数（リセット用）
+        int tickPosition;    // マーカーのtick位置
+    };
+
     // コンストラクタとデストラクタ
     SequencerGrid(int numBars = 4);
     ~SequencerGrid() override;
@@ -47,9 +55,16 @@ public:
     TimeSignature getTimeSignature(int barIndex) const;
     int getTotalTicks() const;  // 全小節の総tick数を計算
     
-    // ループ機能の制御
-    void setLoopEnabled(bool enabled) { isLoopEnabled = enabled; }
-    bool isLooping() const { return isLoopEnabled; }
+    // 全体自動リスタート機能の制御（曲の最後に達した時に最初から再生するかどうか）
+    void setAutoRestartEnabled(bool enabled) { isLoopEnabled = enabled; }
+    bool isAutoRestartEnabled() const { return isLoopEnabled; }
+
+    // ループマーカー操作メソッド（部分的なループ）
+    void toggleLoopMarker(int barIndex);
+    int getLoopMarkerCount(int barIndex) const;
+    void setLoopMarkerCount(int barIndex, int count);
+    bool hasLoopMarker(int barIndex) const;
+    void clearAllLoopMarkers();
 
     // ノート操作時のコールバック
     std::function<void(const NoteEvent&)> onNoteEvent;
@@ -89,6 +104,13 @@ private:
         int barTicks;       // 小節のtick数
     };
 
+    // ループイベントの事前計算用構造体
+    struct PrecalculatedLoopEvent {
+        int tick;           // イベント発生tick
+        int targetTick;     // ジャンプ先tick
+        int remainingLoops; // 残りループ回数
+    };
+
     // グリッドコンテンツクラス
     class GridContent : public juce::Component
     {
@@ -97,12 +119,13 @@ private:
                    const std::vector<TimeSignature>& ts,
                    bool& useCustomPos, int& customPos,
                    const std::vector<PrecalculatedBarEvent>& barEvents,
-                   int& barIdx, bool& hasLoopPos, int& loopPos, int& displayPos)
+                   int& barIdx, int& displayPos, int& loopIterationCount,
+                   const std::vector<LoopMarker>& loopMarkers)
             : grid(g), currentPlayTick(pos), isPlaying(playing),
               timeSignatures(ts), useCustomPlayPosition(useCustomPos),
               customPlayTick(customPos), precalculatedBarEvents(barEvents),
-              currentBarIndex(barIdx), hasLoopStartPosition(hasLoopPos),
-              loopStartTick(loopPos), displayPlayTick(displayPos) {}
+              currentBarIndex(barIdx), displayPlayTick(displayPos),
+              currentLoopIteration(loopIterationCount), loopMarkers(loopMarkers) {}
 
         void paint(juce::Graphics& g) override;
 
@@ -114,9 +137,9 @@ private:
         int& customPlayTick;
         const std::vector<PrecalculatedBarEvent>& precalculatedBarEvents;
         int& currentBarIndex;
-        bool& hasLoopStartPosition;
-        int& loopStartTick;
         int& displayPlayTick;
+        int& currentLoopIteration;
+        const std::vector<LoopMarker>& loopMarkers;
     };
 
     // メンバ変数
@@ -137,10 +160,11 @@ private:
     int displayPlayTick = 0;   // 表示用の再生位置（tick）
     
     // ループ関連
-    bool isLoopEnabled = false;      // ループ機能の有効/無効
-    int loopStartTick = 0;           // ループ開始位置（tick）
-    bool hasLoopStartPosition = false;  // ループ開始位置が設定されているか
+    bool isLoopEnabled = false;      // 全体自動リスタートが有効かどうか
+    std::vector<LoopMarker> loopMarkers;  // 部分ループマーカーのリスト
+    std::vector<PrecalculatedLoopEvent> precalculatedLoopEvents;  // 事前計算された部分ループイベント
     int allTicksPerLoop = 0;         // 1ループあたりの総tick数
+    int currentLoopIteration = 0;    // 現在のループ回数
     
     // イベント関連
     std::vector<PrecalculatedNoteEvent> precalculatedEvents;  // 事前計算されたイベントリスト
@@ -148,6 +172,7 @@ private:
     int currentBarIndex = 0;         // 現在の小節インデックス
     std::map<int, ActiveNote> activeNotes;
     int currentEventIndex = 0;  // 現在処理中のイベントのインデックス
+    int currentLoopEventIndex = 0;  // 現在処理中のループイベントのインデックス
     
     // 時間計測用
     double accumulatedTimeMs = 0.0;  // 累積経過時間（ミリ秒）
@@ -179,6 +204,10 @@ private:
     static int getBarFromTick(int tick, const std::vector<TimeSignature>& timeSignatures);
     int getTickInBar(int tick) const;
     void precalculateEvents();  // イベントの事前計算
+    int findNextLoopMarkerTick(int currentTick) const;  // 次のループマーカーを探す
+    int getTickPositionForBar(int barIndex) const;  // 小節のtick位置を取得
+    void processLoopEvents(int currentTick);  // ループイベントを処理
+    void precalculateLoopEvents();  // ループイベントを事前計算
     
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SequencerGrid)
 };

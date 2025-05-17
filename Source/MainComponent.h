@@ -5,7 +5,8 @@
 #include "SequencerGrid.h"
 #include "TimeSignature.h"
 
-class MainComponent : public juce::Component
+class MainComponent : public juce::Component,
+                     private juce::Timer
 {
 public:
     MainComponent();
@@ -13,6 +14,9 @@ public:
 
     void paint(juce::Graphics&) override;
     void resized() override;
+    
+    // タイマーコールバック（ループマーカーUIの更新用）
+    void timerCallback() override;
 
     // キーボードイベントの処理
     bool keyPressed(const juce::KeyPress& key) override
@@ -39,7 +43,8 @@ private:
     juce::Slider tempoSlider;
     juce::Label tempoLabel;
     juce::TextButton playButton;
-    juce::TextButton loopButton;
+    juce::TextButton autoRestartButton;  // 曲の最後で自動的に最初から再生するボタン
+    juce::TextButton clearLoopMarkersButton;  // ループマーカーをクリアするボタン
     juce::ComboBox midiDeviceBox;
     std::unique_ptr<juce::MidiOutput> midiOutput;
     double tempo = 120.0;
@@ -55,6 +60,8 @@ private:
         juce::ComboBox numeratorBox;      // 拍子の分子（拍数）
         juce::ComboBox subdivisionBox;    // 細分数
         juce::Label barLabel;             // 小節番号
+        juce::Slider loopCountSlider;     // ループ回数スライダー
+        juce::Label loopCountLabel;       // ループ回数ラベル
     };
     std::vector<std::unique_ptr<TimeSignatureControls>> timeSignatureControls;
 

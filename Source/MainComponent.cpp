@@ -30,11 +30,18 @@ MainComponent::MainComponent()
     playButton.setToggleState(false, juce::dontSendNotification);
     addAndMakeVisible(playButton);
 
-    // ループボタンの設定
-    loopButton.setButtonText("Loop");
-    loopButton.setToggleState(false, juce::dontSendNotification);
-    loopButton.setColour(juce::TextButton::buttonOnColourId, juce::Colours::green);
-    addAndMakeVisible(loopButton);
+    // 全体ループボタンの設定（名前を変更）
+    autoRestartButton.setButtonText("Auto Restart");
+    autoRestartButton.setToggleState(false, juce::dontSendNotification);
+    autoRestartButton.setColour(juce::TextButton::buttonOnColourId, juce::Colours::green);
+    autoRestartButton.setTooltip("When enabled, playback will automatically restart from the beginning when reaching the end");
+    addAndMakeVisible(autoRestartButton);
+
+    // ループマーカークリアボタンの設定
+    clearLoopMarkersButton.setButtonText("Clear Loop Markers");
+    clearLoopMarkersButton.setColour(juce::TextButton::buttonColourId, juce::Colours::red);
+    clearLoopMarkersButton.setTooltip("Remove all section loop markers");
+    addAndMakeVisible(clearLoopMarkersButton);
 
     // キーボードイベントの登録
     setWantsKeyboardFocus(true);
@@ -93,10 +100,15 @@ MainComponent::MainComponent()
         }
     };
 
-    loopButton.onClick = [this]
+    autoRestartButton.onClick = [this]
     {
-        loopButton.setToggleState(!loopButton.getToggleState(), juce::dontSendNotification);
-        sequencerGrid->setLoopEnabled(loopButton.getToggleState());
+        autoRestartButton.setToggleState(!autoRestartButton.getToggleState(), juce::dontSendNotification);
+        sequencerGrid->setAutoRestartEnabled(autoRestartButton.getToggleState());
+    };
+
+    clearLoopMarkersButton.onClick = [this]
+    {
+        sequencerGrid->clearAllLoopMarkers();
     };
 
     sequencerGrid->onNoteEvent = [this](const SequencerGrid::NoteEvent& event)
@@ -119,7 +131,32 @@ MainComponent::MainComponent()
     // 拍子設定UIの初期化
     createTimeSignatureControls();
 
+    // 100msごとにUIを更新（ループマーカーの状態を反映する）
+    startTimer(100);
+
     setSize(800, 600);
+}
+
+void MainComponent::timerCallback()
+{
+    // 各小節のループマーカー設定を確認して表示を更新
+    for (int i = 0; i < sequencerGrid->getNumBars(); ++i)
+    {
+        if (i < timeSignatureControls.size())
+        {
+            bool hasMarker = sequencerGrid->hasLoopMarker(i);
+            
+            // ループマーカーがある場合のみループカウント入力を表示
+            timeSignatureControls[i]->loopCountSlider.setVisible(hasMarker);
+            timeSignatureControls[i]->loopCountLabel.setVisible(hasMarker);
+            
+            if (hasMarker && !timeSignatureControls[i]->loopCountSlider.isMouseButtonDown())
+            {
+                int count = sequencerGrid->getLoopMarkerCount(i);
+                timeSignatureControls[i]->loopCountSlider.setValue(count, juce::dontSendNotification);
+            }
+        }
+    }
 }
 
 void MainComponent::createTimeSignatureControls()
@@ -159,11 +196,33 @@ void MainComponent::createTimeSignatureControls()
         // 小節番号のラベル
         controls->barLabel.setText("Bar " + juce::String(i + 1), juce::dontSendNotification);
 
+        // ループカウントスライダーの設定
+        controls->loopCountSlider.setRange(0, 32, 1);
+        controls->loopCountSlider.setValue(1, juce::dontSendNotification);
+        controls->loopCountSlider.setSliderStyle(juce::Slider::SliderStyle::LinearHorizontal);
+        controls->loopCountSlider.setTextBoxStyle(juce::Slider::TextBoxLeft, false, 30, 20);
+        controls->loopCountSlider.setVisible(false); // 初期状態では非表示
+        controls->loopCountSlider.setTooltip("Number of times to repeat this section (0 = no loop)");
+        controls->loopCountSlider.setPopupDisplayEnabled(true, true, this);
+        
+        // ループカウントラベルの設定
+        controls->loopCountLabel.setText("Loops:", juce::dontSendNotification);
+        controls->loopCountLabel.attachToComponent(&controls->loopCountSlider, true);
+        controls->loopCountLabel.setVisible(false); // 初期状態では非表示
+        
+        // スライダー値変更時の処理
+        controls->loopCountSlider.onValueChange = [this, i]() {
+            int count = static_cast<int>(timeSignatureControls[i]->loopCountSlider.getValue());
+            sequencerGrid->setLoopMarkerCount(i, count);
+        };
+
         // コントロールを表示
         addAndMakeVisible(controls->denominatorBox);
         addAndMakeVisible(controls->numeratorBox);
         addAndMakeVisible(controls->subdivisionBox);
         addAndMakeVisible(controls->barLabel);
+        addAndMakeVisible(controls->loopCountSlider);
+        addAndMakeVisible(controls->loopCountLabel);
 
         // 値変更時のコールバック設定
         controls->denominatorBox.onChange = [this, i] { updateTimeSignature(i); };
@@ -224,6 +283,7 @@ void MainComponent::updateMidiOutput()
 
 MainComponent::~MainComponent()
 {
+    stopTimer();
 }
 
 void MainComponent::paint(juce::Graphics& g)
@@ -241,7 +301,8 @@ void MainComponent::resized()
     // 上部コントロールの配置
     tempoSlider.setBounds(topArea.removeFromLeft(200).withTrimmedLeft(50));
     playButton.setBounds(topArea.removeFromLeft(100).reduced(5));
-    loopButton.setBounds(topArea.removeFromLeft(100).reduced(5));  // ループボタンの配置
+    autoRestartButton.setBounds(topArea.removeFromLeft(100).reduced(5));
+    clearLoopMarkersButton.setBounds(topArea.removeFromLeft(150).reduced(5));
     midiDeviceBox.setBounds(topArea.removeFromLeft(200).reduced(5));
 
     // 小節数スライダーの配置
@@ -258,10 +319,14 @@ void MainComponent::resized()
         controls->barLabel.setBounds(controlArea.removeFromTop(15));
         
         // 分母・分子・細分数のコンボボックス
-        int comboWidth = controlArea.getWidth() / 3;
+        int comboWidth = controlArea.getWidth() / 4;
         controls->denominatorBox.setBounds(controlArea.removeFromLeft(comboWidth).reduced(2));
         controls->numeratorBox.setBounds(controlArea.removeFromLeft(comboWidth).reduced(2));
         controls->subdivisionBox.setBounds(controlArea.removeFromLeft(comboWidth).reduced(2));
+        
+        // ループカウントスライダー
+        auto loopArea = controlArea.removeFromLeft(comboWidth + 50).reduced(2);
+        controls->loopCountSlider.setBounds(loopArea.withTrimmedLeft(45).withWidth(80)); // ラベル用に左側にスペースを空ける
     }
 
     // シーケンサーグリッドの配置
