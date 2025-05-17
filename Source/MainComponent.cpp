@@ -69,6 +69,7 @@ MainComponent::MainComponent()
     barsSlider.onValueChange = [this]
     {
         sequencerGrid->setNumBars((int)barsSlider.getValue());
+        updateTimeSignatureControls();
     };
 
     playButton.onClick = [this]
@@ -94,21 +95,108 @@ MainComponent::MainComponent()
             {
                 // Send Note On message
                 midiOutput->sendMessageNow(juce::MidiMessage::noteOn(1, event.pitch, (juce::uint8) 100));
-
-                // Schedule Note Off message based on note duration
-                double noteDurationMs = (60000.0 / tempo) * (event.duration / 4.0);  // duration in 16th notes
-                juce::Timer::callAfterDelay(static_cast<int>(noteDurationMs), [this, event]
-                {
-                    if (midiOutput != nullptr)
-                    {
-                        midiOutput->sendMessageNow(juce::MidiMessage::noteOff(1, event.pitch));
-                    }
-                });
+            }
+            else
+            {
+                // Send Note Off message
+                midiOutput->sendMessageNow(juce::MidiMessage::noteOff(1, event.pitch));
             }
         }
     };
 
+    // 拍子設定UIの初期化
+    createTimeSignatureControls();
+
     setSize(800, 600);
+}
+
+void MainComponent::createTimeSignatureControls()
+{
+    // 既存のコントロールをクリア
+    timeSignatureControls.clear();
+
+    // 各小節の拍子設定UIを作成
+    for (int i = 0; i < sequencerGrid->getNumBars(); ++i)
+    {
+        auto controls = std::make_unique<TimeSignatureControls>();
+
+        // 分母（何分音符か）の設定
+        controls->denominatorBox.addItem("Whole Note", 1);
+        controls->denominatorBox.addItem("Half Note", 2);
+        controls->denominatorBox.addItem("Quarter Note", 3);
+        controls->denominatorBox.addItem("Eighth Note", 4);
+        controls->denominatorBox.addItem("16th Note", 5);
+        controls->denominatorBox.addItem("32nd Note", 6);
+        controls->denominatorBox.addItem("64th Note", 7);
+        controls->denominatorBox.setSelectedId(3, juce::dontSendNotification); // デフォルトは4分音符
+
+        // 分子（拍数）の設定
+        for (int j = 1; j <= 12; ++j)
+        {
+            controls->numeratorBox.addItem(juce::String(j), j);
+        }
+        controls->numeratorBox.setSelectedId(4, juce::dontSendNotification); // デフォルトは4拍
+
+        // 分割数の設定
+        for (int j = 1; j <= 16; ++j)
+        {
+            controls->subdivisionBox.addItem(juce::String(j), j);
+        }
+        controls->subdivisionBox.setSelectedId(4, juce::dontSendNotification); // デフォルトは4分割
+
+        // 小節番号のラベル
+        controls->barLabel.setText("Bar " + juce::String(i + 1), juce::dontSendNotification);
+
+        // コンポーネントの追加
+        addAndMakeVisible(controls->denominatorBox);
+        addAndMakeVisible(controls->numeratorBox);
+        addAndMakeVisible(controls->subdivisionBox);
+        addAndMakeVisible(controls->barLabel);
+
+        // 値変更時のコールバック設定
+        controls->denominatorBox.onChange = [this, i] { updateTimeSignature(i); };
+        controls->numeratorBox.onChange = [this, i] { updateTimeSignature(i); };
+        controls->subdivisionBox.onChange = [this, i] { updateTimeSignature(i); };
+
+        timeSignatureControls.push_back(std::move(controls));
+    }
+}
+
+void MainComponent::updateTimeSignature(int barIndex)
+{
+    if (barIndex >= 0 && barIndex < timeSignatureControls.size())
+    {
+        const auto& controls = timeSignatureControls[barIndex];
+        
+        // 分母の設定
+        TimeSignatureDenominator denominator;
+        switch (controls->denominatorBox.getSelectedId())
+        {
+            case 1: denominator = TimeSignatureDenominator::WHOLE_NOTE; break;
+            case 2: denominator = TimeSignatureDenominator::HALF_NOTE; break;
+            case 3: denominator = TimeSignatureDenominator::QUARTER_NOTE; break;
+            case 4: denominator = TimeSignatureDenominator::EIGHTH_NOTE; break;
+            case 5: denominator = TimeSignatureDenominator::SIXTEENTH_NOTE; break;
+            case 6: denominator = TimeSignatureDenominator::THIRTY_SECOND_NOTE; break;
+            case 7: denominator = TimeSignatureDenominator::SIXTY_FOURTH_NOTE; break;
+            default: denominator = TimeSignatureDenominator::QUARTER_NOTE;
+        }
+
+        // 拍子の設定
+        TimeSignature timeSig(
+            denominator,
+            controls->numeratorBox.getSelectedId(),
+            controls->subdivisionBox.getSelectedId()
+        );
+
+        sequencerGrid->setTimeSignature(barIndex, timeSig);
+    }
+}
+
+void MainComponent::updateTimeSignatureControls()
+{
+    createTimeSignatureControls();
+    resized();
 }
 
 void MainComponent::updateMidiOutput()
@@ -136,12 +224,33 @@ void MainComponent::resized()
     auto area = getLocalBounds();
     auto topArea = area.removeFromTop(30);
     auto topArea2 = area.removeFromTop(30);
+    auto timeSigArea = area.removeFromTop(30);
 
+    // 上部コントロールの配置
     tempoSlider.setBounds(topArea.removeFromLeft(200).withTrimmedLeft(50));
     playButton.setBounds(topArea.removeFromLeft(100).reduced(5));
     midiDeviceBox.setBounds(topArea.removeFromLeft(200).reduced(5));
 
+    // 小節数スライダーの配置
     barsSlider.setBounds(topArea2.removeFromLeft(200).withTrimmedLeft(50));
 
+    // 拍子設定UIの配置
+    int controlWidth = timeSigArea.getWidth() / timeSignatureControls.size();
+    for (size_t i = 0; i < timeSignatureControls.size(); ++i)
+    {
+        auto controlArea = timeSigArea.removeFromLeft(controlWidth);
+        auto& controls = timeSignatureControls[i];
+
+        // 小節番号ラベル
+        controls->barLabel.setBounds(controlArea.removeFromTop(15));
+        
+        // 分母、分子、分割数のコンボボックス
+        int comboWidth = controlArea.getWidth() / 3;
+        controls->denominatorBox.setBounds(controlArea.removeFromLeft(comboWidth).reduced(2));
+        controls->numeratorBox.setBounds(controlArea.removeFromLeft(comboWidth).reduced(2));
+        controls->subdivisionBox.setBounds(controlArea.removeFromLeft(comboWidth).reduced(2));
+    }
+
+    // シーケンサーグリッドの配置
     sequencerGrid->setBounds(area);
 }

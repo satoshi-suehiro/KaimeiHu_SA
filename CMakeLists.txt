@@ -19,6 +19,7 @@ target_sources(KaimeiHu
         Source/MainComponent.cpp
         Source/SequencerGrid.h
         Source/SequencerGrid.cpp
+        Source/GridVisualConfig.h
 )
 
 target_compile_definitions(KaimeiHu
