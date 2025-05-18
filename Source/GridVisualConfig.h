@@ -15,8 +15,8 @@ namespace GridVisualConfig
     static constexpr float BAR_LINE_ALPHA = 0.7f;
 
     // 拍線の太さ
-    static constexpr float BEAT_LINE_THICKNESS = 0.8f;
-    static constexpr float BEAT_LINE_ALPHA = 0.4f;
+    static constexpr float BEAT_LINE_THICKNESS = 1.4f;
+    static constexpr float BEAT_LINE_ALPHA = 0.6f;
 
     // グリッド線の太さ
     static constexpr float GRID_LINE_THICKNESS = 0.5f;

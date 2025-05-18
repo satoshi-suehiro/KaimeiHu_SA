@@ -4,17 +4,17 @@
 
 SequencerGrid::SequencerGrid(int bars)
     : numBars(bars),
-      gridContent(grid, currentPlayTick, isPlaying, timeSignatures,
-                 useCustomPlayPosition, customPlayTick,
+      gridContent(notes, currentPlayTick, isPlaying, timeSignatures,
+                 gridLinePositions, useCustomPlayPosition, customPlayTick,
                  precalculatedBarEvents, currentBarIndex,
-                 displayPlayTick, currentLoopIteration, loopMarkers)
+                 displayPlayTick, currentLoopIteration, loopMarkers, currentPreview)
 {
     // デフォルトの拍子を4/4拍子、4小節に設定
     timeSignatures.resize(bars, TimeSignature());
     
-    // グリッドの初期化
+    // 総tick数とグリッド線の位置を計算
     totalTicks = getTotalTicks();
-    grid.resize(TOTAL_NOTES, std::vector<Note>(totalTicks));
+    calculateGridLinePositions();
 
     addAndMakeVisible(viewport);
     viewport.setViewedComponent(&gridContent, false);
@@ -51,14 +51,19 @@ void SequencerGrid::mouseDown(const juce::MouseEvent& event)
     int rawTick = xToTick(pos.x);
     int rawNote = yToNote(pos.y);
 
-    // 現在の小節の拍子情報を取得
-    int currentBar = getBarFromTick(rawTick, timeSignatures);
-    const auto& timeSig = timeSignatures[currentBar];
-    int ticksPerSubdivision = timeSig.getTicksPerSubdivision();
-
-    // ドラッグ開始
-    dragStartTick = (rawTick / ticksPerSubdivision) * ticksPerSubdivision;
+    // 左側のグリッド位置を取得
+    int leftGridTick = findLeftGridPosition(rawTick);
+    
+    // ノート作成時は常に左側のグリッドを使用
+    dragStartTick = leftGridTick;
+    
     dragStartNote = rawNote;
+    editingNotePitch = rawNote; // 編集中のノートを記録
+
+    // デバッグ出力
+    juce::Logger::writeToLog("マウスダウン: ノート=" + juce::String(dragStartNote) + 
+                           " Tick=" + juce::String(dragStartTick) + 
+                           " RawTick=" + juce::String(rawTick));
 
     // 再生位置設定キーが押されている場合（ループマーカー設定）
     if (juce::KeyPress::isKeyCurrentlyDown(KeyConfig::KEY_SET_PLAYHEAD))
@@ -74,6 +79,7 @@ void SequencerGrid::mouseDown(const juce::MouseEvent& event)
     }
 
     isSelectionDrag = event.mods.isShiftDown();
+    isDeleteOperation = false; // 削除操作フラグをリセット
 
     if (dragStartTick >= 0 && dragStartTick < totalTicks &&
         dragStartNote >= 0 && dragStartNote < TOTAL_NOTES)
@@ -82,35 +88,45 @@ void SequencerGrid::mouseDown(const juce::MouseEvent& event)
         dragEndTick = dragStartTick;
         dragEndNote = dragStartNote;
 
-        if (!isSelectionDrag)
+        // クリックした位置にノートがあるか確認
+        clickedNoteIndex = -1;
+        for (size_t i = 0; i < notes.size(); ++i)
         {
-            bool isNoteAtPosition = false;
-
-            // Check if there's a note start position to the left of click
-            for (int tick = dragStartTick; tick >= 0; --tick)
+            const auto& note = notes[i];
+            // ピッチが一致し、クリック位置がノートの範囲内にあるか確認
+            if (note.pitch == dragStartNote && 
+                (rawTick >= note.startTick && rawTick <= note.endTick))
             {
-                if (grid[dragStartNote][tick].isOn)
-                {
-                    int duration = grid[dragStartNote][tick].duration;
-                    if (tick + duration > dragStartTick)
-                    {
-                        isNoteAtPosition = true;
-                        grid[dragStartNote][tick].isOn = false;
-                        grid[dragStartNote][tick].duration = 1;
-                        break;
-                    }
-                }
-            }
-
-            if (!isNoteAtPosition)
-            {
-                grid[dragStartNote][dragStartTick].isOn = true;
-                grid[dragStartNote][dragStartTick].duration = ticksPerSubdivision;
+                clickedNoteIndex = static_cast<int>(i);
+                juce::Logger::writeToLog("ノート検出: インデックス=" + juce::String(clickedNoteIndex) + 
+                                       " ノート範囲=" + juce::String(note.startTick) + "-" + juce::String(note.endTick) + 
+                                       " クリック位置=" + juce::String(rawTick));
+                break;
             }
         }
-        else
+
+        if (isSelectionDrag)
         {
             selectNotesInRange(dragStartTick, dragStartNote, dragStartTick, dragStartNote);
+        }
+        else if (clickedNoteIndex >= 0)
+        {
+            // ノートが検出された場合は削除モードをオン
+            isDeleteOperation = true;
+            juce::Logger::writeToLog("削除モード: オン");
+        }
+        else // ノートが検出されなかった場合はプレビュー開始
+        {
+            juce::Logger::writeToLog("プレビュー開始");
+            // 右側のグリッド位置を取得
+            int nextGridPos = findRightGridPosition(dragStartTick + 1);
+            if (nextGridPos <= dragStartTick) nextGridPos = dragStartTick + 1;
+            
+            // プレビューを設定
+            currentPreview.pitch = dragStartNote;
+            currentPreview.startTick = dragStartTick;
+            currentPreview.endTick = nextGridPos - 1;
+            currentPreview.isActive = true;
         }
 
         gridContent.repaint();
@@ -129,18 +145,23 @@ void SequencerGrid::mouseDrag(const juce::MouseEvent& event)
         int rawTick = xToTick(pos.x);
         int rawNote = yToNote(pos.y);
 
-        // 現在の小節の拍子情報を取得
-        int currentBar = getBarFromTick(rawTick, timeSignatures);
-        const auto& timeSig = timeSignatures[currentBar];
-        int ticksPerSubdivision = timeSig.getTicksPerSubdivision();
-
-        // ドラッグ
-        int currentTick = (rawTick / ticksPerSubdivision) * ticksPerSubdivision;
+        // 適切なグリッド位置を取得
+        int currentTick;
+        if (rawTick < dragStartTick) {
+            // 左にドラッグする場合は左のグリッドに合わせる
+            currentTick = findLeftGridPosition(rawTick);
+        } else {
+            // 右にドラッグする場合は右のグリッドに合わせる
+            currentTick = findRightGridPosition(rawTick);
+        }
         int currentNote = rawNote;
 
         if (currentTick >= 0 && currentTick < totalTicks &&
             currentNote >= 0 && currentNote < TOTAL_NOTES)
         {
+            // ドラッグしたことを記録
+            isDragMoved = (currentTick != dragStartTick || currentNote != dragStartNote);
+            
             dragEndTick = currentTick;
             dragEndNote = currentNote;
 
@@ -148,33 +169,14 @@ void SequencerGrid::mouseDrag(const juce::MouseEvent& event)
             {
                 selectNotesInRange(dragStartTick, dragStartNote, dragEndTick, dragEndNote);
             }
-            else if (dragEndNote == dragStartNote)
+            else if (dragEndNote == dragStartNote && !isDeleteOperation && currentPreview.isActive)
             {
-                bool isContinuousMode = juce::KeyPress::isKeyCurrentlyDown(KeyConfig::KEY_CONTINUOUS_INPUT);
+                // プレビューを更新
+                int first = std::min(dragStartTick, dragEndTick);
+                int last = std::max(dragStartTick, dragEndTick);
                 
-                if (isContinuousMode)
-                {
-                    int first = std::min(dragStartTick, dragEndTick);
-                    int last = std::max(dragStartTick, dragEndTick);
-
-                    // Clear existing notes in range
-                    for (int tick = first; tick <= last; tick += ticksPerSubdivision)
-                    {
-                        grid[dragStartNote][tick].isOn = false;
-                        grid[dragStartNote][tick].duration = 1;
-                    }
-
-                    // Place continuous notes
-                    for (int tick = first; tick <= last; tick += ticksPerSubdivision)
-                    {
-                        grid[dragStartNote][tick].isOn = true;
-                        grid[dragStartNote][tick].duration = ticksPerSubdivision;
-                    }
-                }
-                else
-                {
-                    setNoteDuration(dragStartNote, dragStartTick, dragEndTick);
-                }
+                currentPreview.startTick = first;
+                currentPreview.endTick = last;
             }
             gridContent.repaint();
         }
@@ -187,30 +189,314 @@ void SequencerGrid::mouseUp(const juce::MouseEvent& event)
     if (isPlaying)
         return;
 
+    juce::Logger::writeToLog("マウスアップ: Drag=" + juce::String(isDragging ? 1 : 0) + 
+                           " DragMoved=" + juce::String(isDragMoved ? 1 : 0) + 
+                           " ClickedNoteIndex=" + juce::String(clickedNoteIndex) + 
+                           " DeleteOp=" + juce::String(isDeleteOperation ? 1 : 0));
+
+    // ノート削除の処理
+    if (isDragging && isDeleteOperation && clickedNoteIndex >= 0 && !isSelectionDrag)
+    {
+        // ドラッグしていないまたは小さなドラッグの場合のみ削除を実行
+        if (!isDragMoved || (abs(dragEndTick - dragStartTick) < 10 && dragEndNote == dragStartNote))
+        {
+            juce::Logger::writeToLog("ノート削除: インデックス=" + juce::String(clickedNoteIndex));
+            if (clickedNoteIndex >= 0 && clickedNoteIndex < notes.size()) {
+                notes.erase(notes.begin() + clickedNoteIndex);
+            }
+        }
+    }
+    // ノート作成の処理
+    else if (isDragging && currentPreview.isActive && !isSelectionDrag && !isDeleteOperation)
+    {
+        juce::Logger::writeToLog("プレビューからノート作成");
+        // プレビューからノートを作成
+        if (isDragMoved)
+        {
+            bool isContinuousMode = juce::KeyPress::isKeyCurrentlyDown(KeyConfig::KEY_CONTINUOUS_INPUT);
+            
+            if (isContinuousMode)
+            {
+                createContinuousNotes(currentPreview.pitch, currentPreview.startTick, currentPreview.endTick);
+            }
+            else
+            {
+                createOrUpdateNote(currentPreview.pitch, currentPreview.startTick, currentPreview.endTick);
+            }
+        }
+        else
+        {
+            // ドラッグせずにクリックだけの場合は単一ノートを作成
+            notes.emplace_back(currentPreview.pitch, currentPreview.startTick, currentPreview.endTick);
+        }
+    }
+    
+    // プレビューをクリア
+    currentPreview.isActive = false;
+    
     isDragging = false;
+    isDragMoved = false;
+    clickedNoteIndex = -1;
+    isDeleteOperation = false;
+    editingNotePitch = -1; // 編集終了
+    
+    gridContent.repaint();
 }
 
-bool SequencerGrid::setNoteDuration(int note, int startTick, int endTick)
+// 新しいノート操作メソッド
+
+void SequencerGrid::createOrUpdateNote(int pitch, int startTick, int endTick)
 {
-    // Normalize start and end positions
+    // 開始と終了を正規化
     int first = std::min(startTick, endTick);
     int last = std::max(startTick, endTick);
 
-    // Clear existing notes only within the drag range
-    for (int tick = first; tick <= last; ++tick)
+    // ログ出力
+    juce::Logger::writeToLog("ノート作成処理開始: ピッチ=" + juce::String(pitch) + 
+                           " 開始tick=" + juce::String(first) + 
+                           " 終了tick=" + juce::String(last));
+
+    // 新規作成前のノート数
+    int noteCountBefore = notes.size();
+
+    // 重複するノートを削除または分割
+    for (size_t i = 0; i < notes.size(); /* インクリメントは中で行う */)
     {
-        if (tick != first)  // Don't clear the start position
+        auto& note = notes[i];
+        if (note.pitch == pitch)
         {
-            grid[note][tick].isOn = false;
-            grid[note][tick].duration = 1;
+            // 完全に包含されるノートを削除
+            if (first <= note.startTick && last >= note.endTick)
+            {
+                juce::Logger::writeToLog("  完全包含ノート削除: インデックス=" + juce::String(i));
+                notes.erase(notes.begin() + i);
+                continue;
+            }
+            // 左側の重複
+            else if (first <= note.startTick && last >= note.startTick && last < note.endTick)
+            {
+                juce::Logger::writeToLog("  左側重複調整: インデックス=" + juce::String(i) + 
+                                       " 開始Tick変更: " + juce::String(note.startTick) + " -> " + juce::String(last + 1));
+                note.startTick = last + 1;
+                ++i;
+                continue;
+            }
+            // 右側の重複
+            else if (first > note.startTick && first <= note.endTick && last >= note.endTick)
+            {
+                juce::Logger::writeToLog("  右側重複調整: インデックス=" + juce::String(i) + 
+                                       " 終了Tick変更: " + juce::String(note.endTick) + " -> " + juce::String(first - 1));
+                note.endTick = first - 1;
+                ++i;
+                continue;
+            }
+            // 中央部分の重複（ノートを2つに分割）
+            else if (first > note.startTick && last < note.endTick)
+            {
+                juce::Logger::writeToLog("  ノート分割: インデックス=" + juce::String(i));
+                
+                // 右側の新しいノートを作成
+                notes.emplace_back(pitch, last + 1, note.endTick, note.isSelected);
+                // 左側のノートを調整
+                note.endTick = first - 1;
+                ++i;
+                continue;
+            }
         }
+        ++i;
     }
 
-    // Set the new note length
-    grid[note][first].isOn = true;
-    grid[note][first].duration = last - first + 1;
+    // 新しいノートを追加
+    notes.emplace_back(pitch, first, last);
+    juce::Logger::writeToLog("  新規ノート追加: 合計=" + juce::String(notes.size()) + 
+                           " (削除/調整=" + juce::String(noteCountBefore - notes.size() + 1) + ")");
+}
 
-    return true;  // ノートが変更されたことを示す
+void SequencerGrid::createContinuousNotes(int pitch, int startTick, int endTick)
+{
+    // 開始と終了を正規化
+    int first = std::min(startTick, endTick);
+    int last = std::max(startTick, endTick);
+
+    // ログ出力
+    juce::Logger::writeToLog("連続ノート作成: ピッチ=" + juce::String(pitch) + 
+                           " 開始=" + juce::String(first) + 
+                           " 終了=" + juce::String(last));
+
+    // 範囲内の既存のノートを削除
+    for (size_t i = 0; i < notes.size(); /* インクリメントは中で行う */)
+    {
+        auto& note = notes[i];
+        if (note.pitch == pitch)
+        {
+            // 完全に範囲内にあるか一部重複するノートを削除
+            if ((note.startTick >= first && note.startTick <= last) ||
+                (note.endTick >= first && note.endTick <= last) ||
+                (note.startTick <= first && note.endTick >= last))
+            {
+                notes.erase(notes.begin() + i);
+                continue;
+            }
+        }
+        ++i;
+    }
+
+    // 範囲内の各グリッド位置にノートを配置
+    int currentTick = first;
+    while (currentTick <= last)
+    {
+        // 現在のグリッド位置から次のグリッド位置を取得
+        int nextGridPos = findNearestGridPosition(currentTick + 1, true);
+        if (nextGridPos <= currentTick) nextGridPos = currentTick + 1;
+        if (nextGridPos > last) nextGridPos = last + 1;
+        
+        // 連続するノートを作成
+        notes.emplace_back(pitch, currentTick, nextGridPos - 1);
+        
+        // 次のグリッド位置へ進む
+        currentTick = nextGridPos;
+    }
+}
+
+void SequencerGrid::selectNotesInRange(int startTick, int startNote, int endTick, int endNote)
+{
+    // 範囲の正規化
+    int minTick = std::min(startTick, endTick);
+    int maxTick = std::max(startTick, endTick);
+    int minNote = std::min(startNote, endNote);
+    int maxNote = std::max(startNote, endNote);
+
+    // まず全ノートの選択を解除
+    for (auto& note : notes)
+    {
+        note.isSelected = false;
+    }
+
+    // 選択範囲と重なるノートを選択
+    for (auto& note : notes)
+    {
+        if (note.pitch >= minNote && note.pitch <= maxNote)
+        {
+            // 選択範囲とノートが重なるかをチェック
+            bool isOverlapping = (note.startTick <= maxTick && note.endTick >= minTick);
+            if (isOverlapping)
+            {
+                note.isSelected = true;
+            }
+        }
+    }
+}
+
+void SequencerGrid::clearSelectedNotes()
+{
+    // 選択されたノートを削除
+    notes.erase(
+        std::remove_if(notes.begin(), notes.end(), 
+                     [](const Note& note) { return note.isSelected; }),
+        notes.end());
+    
+    gridContent.repaint();
+}
+
+// グリッド線の位置を計算して保存
+void SequencerGrid::calculateGridLinePositions()
+{
+    gridLinePositions.clear();
+    
+    // 小節ごとにグリッド線の位置を計算
+    int currentTick = 0;
+    
+    for (int bar = 0; bar < timeSignatures.size(); ++bar)
+    {
+        const auto& timeSig = timeSignatures[bar];
+        int barTicks = timeSig.getTotalTicks();
+        int ticksPerBeat = timeSig.getTicksPerBeat();
+        int ticksPerSubdivision = timeSig.getTicksPerSubdivision();
+        
+        // 小節の開始位置を追加（小節線）
+        gridLinePositions.push_back(GridLinePosition(currentTick, GridLineType::Bar));
+        
+        // 拍と分割のグリッド線を追加
+        for (int tick = ticksPerSubdivision; tick < barTicks; tick += ticksPerSubdivision)
+        {
+            // 拍の境界かチェック
+            if (tick % ticksPerBeat == 0) {
+                // 拍線
+                gridLinePositions.push_back(GridLinePosition(currentTick + tick, GridLineType::Beat));
+            } else {
+                // 分割線
+                gridLinePositions.push_back(GridLinePosition(currentTick + tick, GridLineType::Division));
+            }
+        }
+        
+        currentTick += barTicks;
+    }
+
+    // 最後の小節の終了位置も追加（小節線）
+    gridLinePositions.push_back(GridLinePosition(currentTick, GridLineType::Bar));
+    
+    // デバッグ出力
+    juce::String log = "グリッド線位置: ";
+    for (const auto& pos : gridLinePositions)
+    {
+        log += juce::String(pos.tick) + " (" + 
+               (pos.type == GridLineType::Bar ? "Bar" : 
+                pos.type == GridLineType::Beat ? "Beat" : "Division") + "), ";
+    }
+    juce::Logger::writeToLog(log);
+}
+
+// 与えられたtickに最も近いグリッド線の位置を返す
+int SequencerGrid::findNearestGridPosition(int tick, bool preferNext) const
+{
+    if (gridLinePositions.empty())
+        return tick;
+    
+    // tick位置が最初のグリッド線より前の場合
+    if (tick < gridLinePositions.front().tick)
+        return gridLinePositions.front().tick;
+    
+    // tick位置が最後のグリッド線より後の場合
+    if (tick > gridLinePositions.back().tick)
+        return gridLinePositions.back().tick;
+    
+    // 二分探索のために比較関数を定義
+    auto compareFunc = [](const GridLinePosition& pos, int tickValue) {
+        return pos.tick < tickValue;
+    };
+    
+    // 二分探索で位置を検索
+    auto it = std::lower_bound(gridLinePositions.begin(), gridLinePositions.end(), tick,
+                              [](const GridLinePosition& pos, int tickValue) {
+                                  return pos.tick < tickValue;
+                              });
+    
+    // ちょうどtickと一致するグリッド線がある場合
+    if (it != gridLinePositions.end() && it->tick == tick)
+        return tick;
+    
+    // 前後のグリッド線を取得
+    int nextPos = (it != gridLinePositions.end()) ? it->tick : gridLinePositions.back().tick;
+    int prevPos = (it != gridLinePositions.begin()) ? (it - 1)->tick : gridLinePositions.front().tick;
+    
+    // デバッグ出力
+    juce::String gridType;
+    if (it != gridLinePositions.end()) {
+        gridType = (it->type == GridLineType::Bar) ? "小節線" : 
+                  (it->type == GridLineType::Beat) ? "拍線" : "分割線";
+    }
+    
+    juce::Logger::writeToLog("グリッド位置検索: 元Tick=" + juce::String(tick) + 
+                           " 前=" + juce::String(prevPos) + 
+                           " 次=" + juce::String(nextPos) + 
+                           (it != gridLinePositions.end() ? " タイプ=" + gridType : ""));
+    
+    // preferNextがtrueの場合は次のグリッド線を優先
+    if (preferNext)
+        return nextPos;
+        
+    // 前後どちらが近いかを判断
+    return (tick - prevPos <= nextPos - tick) ? prevPos : nextPos;
 }
 
 void SequencerGrid::setTempo(double newTempo)
@@ -244,33 +530,27 @@ void SequencerGrid::precalculateEvents()
         currentTick += barTicks;
     }
 
-    // 全小節のノートを走査してイベントを計算
-    for (int note = 0; note < TOTAL_NOTES; ++note)
+    // ノートイベントを計算（新しいノート管理方式）
+    for (const auto& note : notes)
     {
-        for (int tick = 0; tick < totalTicks; ++tick)
-        {
-            if (grid[note][tick].isOn)
-            {
-                // ノートオンイベントを追加
-                precalculatedEvents.push_back({
-                    tick,
-                    note,
-                    grid[note][tick].duration,
-                    true
-                });
-
-                // ノートオフイベントを追加
-                int endTick = tick + grid[note][tick].duration;
-                if (endTick >= totalTicks)
-                    endTick = totalTicks - 1;
-                precalculatedEvents.push_back({
-                    endTick,
-                    note,
-                    0,
-                    false
-                });
-            }
-        }
+        // ノートオンイベントを追加
+        precalculatedEvents.push_back({
+            note.startTick,
+            note.pitch,
+            note.getDuration(),
+            true
+        });
+        
+        // ノートオフイベントを追加
+        int endTick = note.endTick;
+        if (endTick >= totalTicks)
+            endTick = totalTicks - 1;
+        precalculatedEvents.push_back({
+            endTick + 1, // 終了位置の次のtick
+            note.pitch,
+            0,
+            false
+        });
     }
 
     // イベントをtick順にソート
@@ -317,32 +597,26 @@ void SequencerGrid::startPlayback()
     }
 
     // 全小節のノートを走査してイベントを計算
-    for (int note = 0; note < TOTAL_NOTES; ++note)
+    for (const auto& note : notes)
     {
-        for (int tick = 0; tick < totalTicks; ++tick)
-        {
-            if (grid[note][tick].isOn)
-            {
-                // ノートオンイベントを追加
-                precalculatedEvents.push_back({
-                    tick,
-                    note,
-                    grid[note][tick].duration,
-                    true
-                });
+        // ノートオンイベントを追加
+        precalculatedEvents.push_back({
+            note.startTick,
+            note.pitch,
+            note.getDuration(),
+            true
+        });
 
-                // ノートオフイベントを追加
-                int endTick = tick + grid[note][tick].duration;
-                if (endTick >= totalTicks)
-                    endTick = totalTicks - 1;
-                precalculatedEvents.push_back({
-                    endTick,
-                    note,
-                    0,
-                    false
-                });
-            }
-        }
+        // ノートオフイベントを追加
+        int endTick = note.endTick;
+        if (endTick >= totalTicks)
+            endTick = totalTicks - 1;
+        precalculatedEvents.push_back({
+            endTick + 1, // 終了位置の次のtick
+            note.pitch,
+            0,
+            false
+        });
     }
 
     // ループマーカーのループカウントをリセット
@@ -416,26 +690,29 @@ void SequencerGrid::setNumBars(int newNumBars)
         timeSignatures.resize(numBars, TimeSignature());
         totalTicks = getTotalTicks();
 
-        std::vector<std::vector<Note>> newGrid(TOTAL_NOTES, std::vector<Note>(totalTicks));
+        // ノートの範囲を調整
+        adjustNotesToTotalTicks();
 
-        for (int note = 0; note < TOTAL_NOTES; ++note)
-        {
-            for (int tick = 0; tick < std::min(totalTicks, (int)grid[note].size()); ++tick)
-            {
-                newGrid[note][tick] = grid[note][tick];
-            }
-        }
-
-        grid = std::move(newGrid);
         updateGridSize();
     }
 }
 
 void SequencerGrid::updateGridSize()
 {
-    // グリッドの幅を計算（tickあたりのピクセル数を設定）
+    // グリッドの幅を計算（小節ごとの異なる拍子を考慮）
     const float pixelsPerTick = 0.5f;  // この値は適宜調整可能
-    int totalWidth = static_cast<int>(totalTicks * pixelsPerTick);
+    int totalWidth = 0;
+    
+    // 各小節のピクセル幅を計算して合計
+    for (int bar = 0; bar < timeSignatures.size(); ++bar) {
+        int barTicks = timeSignatures[bar].getTotalTicks();
+        int barWidth = static_cast<int>(barTicks * pixelsPerTick + 0.5f);
+        totalWidth += barWidth;
+    }
+    
+    // ログ出力
+    juce::Logger::writeToLog("グリッドサイズ更新: 幅=" + juce::String(totalWidth) + " ピクセル, 総tick=" + juce::String(totalTicks));
+    
     gridContent.setSize(totalWidth, TOTAL_NOTES * GRID_CELL_SIZE);
 }
 
@@ -621,7 +898,39 @@ void SequencerGrid::processLoopEvents(int currentTick)
 int SequencerGrid::xToTick(int x) const
 {
     const float pixelsPerTick = 0.5f;
-    return static_cast<int>(x / pixelsPerTick);
+    int px = 0;
+    int tick = 0;
+    
+    // 各小節を順に処理
+    for (int bar = 0; bar < timeSignatures.size(); ++bar) {
+        int barTicks = timeSignatures[bar].getTotalTicks();
+        // 丸めの一貫性のために、tickToXと同じ計算方法を使用
+        int barWidth = static_cast<int>(barTicks * pixelsPerTick + 0.5f);
+        
+        // x座標がこの小節内にある場合
+        if (x < px + barWidth) {
+            // 小節内でのX座標を計算
+            int xInBar = x - px;
+            // X座標からtickへの変換（四捨五入を使用して一貫性を保つ）
+            float exactTickInBar = xInBar / pixelsPerTick;
+            int tickInBar = static_cast<int>(exactTickInBar + 0.5f);
+            
+            // 小節内範囲チェック
+            if (tickInBar >= barTicks)
+                tickInBar = barTicks - 1;
+            if (tickInBar < 0)
+                tickInBar = 0;
+                
+            return tick + tickInBar;
+        }
+        
+        // この小節ではない場合、累積値を更新
+        px += barWidth;
+        tick += barTicks;
+    }
+    
+    // すべての小節を越えた場合は最大tickを返す
+    return tick - 1;
 }
 
 int SequencerGrid::yToNote(int y) const
@@ -672,90 +981,6 @@ bool SequencerGrid::keyPressed(const juce::KeyPress& key, juce::Component* origi
     return false;
 }
 
-void SequencerGrid::clearSelectedNotes()
-{
-    bool notesWereCleared = false;
-    for (int note = 0; note < TOTAL_NOTES; ++note)
-    {
-        for (int tick = 0; tick < totalTicks; ++tick)
-        {
-            if (grid[note][tick].isSelected)
-            {
-                grid[note][tick].isOn = false;
-                grid[note][tick].duration = 1;
-                grid[note][tick].isSelected = false;
-                notesWereCleared = true;
-            }
-        }
-    }
-
-    // ノートが削除された場合のみイベントを再計算
-    if (notesWereCleared && isPlaying)
-    {
-        // 現在の再生位置を保存
-        int savedPlayTick = currentPlayTick;
-        
-        // イベントを再計算
-        precalculateEvents();
-        
-        // 再生位置を復元
-        currentPlayTick = savedPlayTick;
-        currentEventIndex = 0;
-        
-        // 現在のtickより前のイベントインデックスを探す
-        while (currentEventIndex < precalculatedEvents.size() &&
-               precalculatedEvents[currentEventIndex].tick <= currentPlayTick)
-        {
-            currentEventIndex++;
-        }
-    }
-    
-    gridContent.repaint();
-}
-
-void SequencerGrid::selectNotesInRange(int startTick, int startNote, int endTick, int endNote)
-{
-    // Clear all selections first
-    for (auto& row : grid)
-    {
-        for (auto& note : row)
-        {
-            note.isSelected = false;
-        }
-    }
-
-    // Normalize selection range
-    int minTick = std::min(startTick, endTick);
-    int maxTick = std::max(startTick, endTick);
-    int minNote = std::min(startNote, endNote);
-    int maxNote = std::max(startNote, endNote);
-
-    // Select notes within range
-    for (int note = minNote; note <= maxNote; ++note)
-    {
-        for (int tick = 0; tick < totalTicks; ++tick)
-        {
-            if (grid[note][tick].isOn)
-            {
-                // Calculate note start and end positions
-                int noteEnd = tick + grid[note][tick].duration - 1;
-                
-                // Check if the note overlaps with selection range
-                // A note overlaps with selection if:
-                // 1. Note start is within selection
-                // 2. Note end is within selection
-                // 3. Note completely encompasses selection
-                if ((tick <= maxTick && tick >= minTick) ||    // Note start within range
-                    (noteEnd <= maxTick && noteEnd >= minTick) ||    // Note end within range
-                    (tick <= minTick && noteEnd >= maxTick))   // Note encompasses selection
-                {
-                    grid[note][tick].isSelected = true;
-                }
-            }
-        }
-    }
-}
-
 TimeSignature SequencerGrid::getTimeSignature(int barIndex) const
 {
     if (barIndex >= 0 && barIndex < numBars)
@@ -799,10 +1024,35 @@ int SequencerGrid::getTickInBar(int tick) const
     return 0;
 }
 
-int SequencerGrid::tickToX(int tick)
+int SequencerGrid::tickToX(int tick) const
 {
-    const float pixelsPerTick = 0.5f;
-    return static_cast<int>(tick * pixelsPerTick);
+    const float pixelsPerTick = 0.5f; // 1tickあたりのピクセル数（基準値）
+    int x = 0;
+    int currentTick = 0;
+    
+    // 各小節を順に処理
+    for (int bar = 0; bar < timeSignatures.size(); ++bar) {
+        int barTicks = timeSignatures[bar].getTotalTicks();
+        
+        // tickがこの小節内にある場合
+        if (tick < currentTick + barTicks) {
+            // 小節内でのtick位置を計算
+            int tickInBar = tick - currentTick;
+            // 小節内範囲チェック
+            if (tickInBar < 0) tickInBar = 0;
+            if (tickInBar >= barTicks) tickInBar = barTicks - 1;
+            // tickからX座標への変換（四捨五入による一貫性のある変換）
+            return x + static_cast<int>(tickInBar * pixelsPerTick + 0.5f);
+        }
+        
+        // この小節ではない場合、累積値を更新
+        int barWidth = static_cast<int>(barTicks * pixelsPerTick + 0.5f);
+        x += barWidth;
+        currentTick += barTicks;
+    }
+    
+    // すべての小節を越えた場合は最大X座標を返す
+    return x;
 }
 
 // GridContent drawing
@@ -827,80 +1077,85 @@ void SequencerGrid::GridContent::paint(juce::Graphics& g)
         ));
     }
 
-    // 現在の小節を取得
-    int currentBar = 0;
-    int currentTick = 0;
-    int x = 0;
-
+    // グリッド描画に使用する定数
+    const float pixelsPerTick = 0.5f;
+    
     // 全小節のグリッドを描画
-    for (int bar = 0; bar < timeSignatures.size(); ++bar)
+    int currentTick = 0;
+    int bar = 0;
+    
+    for (size_t i = 0; i < gridLinePositions.size(); ++i)
     {
-        const auto& timeSig = timeSignatures[bar];
-        int barTicks = timeSig.getTotalTicks();
-        int barWidth = SequencerGrid::tickToX(barTicks);
-
-        // 小節線
-        g.setColour(juce::Colours::white.withAlpha(GridVisualConfig::BAR_LINE_ALPHA));
-        juce::Path path;
-        path.addLineSegment(juce::Line<float>(x, 0.0f, x, (float)(TOTAL_NOTES * GRID_CELL_SIZE)), 
-                          GridVisualConfig::BAR_LINE_THICKNESS);
-        g.strokePath(path, juce::PathStrokeType(GridVisualConfig::BAR_LINE_THICKNESS));
-
-        // 拍線と小節線
-        int tick = 0;
-        while (tick < barTicks)
-        {
-            int beatNumber = timeSig.getBeatNumber(tick);
-            int subdivisionNumber = timeSig.getSubdivisionNumber(tick);
-            int xPos = x + SequencerGrid::tickToX(tick);
-
-            if (subdivisionNumber == 0)  // 拍線
-            {
-                g.setColour(juce::Colours::white.withAlpha(GridVisualConfig::BEAT_LINE_ALPHA));
-                juce::Path beatPath;
-                beatPath.addLineSegment(juce::Line<float>(xPos, 0.0f, xPos, (float)(TOTAL_NOTES * GRID_CELL_SIZE)),
-                                      GridVisualConfig::BEAT_LINE_THICKNESS);
-                g.strokePath(beatPath, juce::PathStrokeType(GridVisualConfig::BEAT_LINE_THICKNESS));
-            }
-            else  // 小節線
-            {
-                g.setColour(juce::Colours::darkgrey.withAlpha(GridVisualConfig::GRID_LINE_ALPHA));
-                juce::Path subdivPath;
-                subdivPath.addLineSegment(juce::Line<float>(xPos, 0.0f, xPos, (float)(TOTAL_NOTES * GRID_CELL_SIZE)),
-                                        GridVisualConfig::GRID_LINE_THICKNESS);
-                g.strokePath(subdivPath, juce::PathStrokeType(GridVisualConfig::GRID_LINE_THICKNESS));
-            }
-
-            tick += timeSig.getTicksPerSubdivision();
-        }
-
-        // ループマーカーの描画
-        auto it = std::find_if(loopMarkers.begin(), loopMarkers.end(),
-                             [bar](const LoopMarker& marker) {
-                                 return marker.barIndex == bar;
-                             });
+        int tickPos = gridLinePositions[i].tick;
+        int xPos = static_cast<int>(tickPos * pixelsPerTick + 0.5f);
         
-        if (it != loopMarkers.end())
+        // グリッド線タイプに基づいて描画
+        GridLineType lineType = gridLinePositions[i].type;
+        
+        // 適切な線の色と太さで描画
+        if (lineType == GridLineType::Bar)
         {
-            // ループマーカーがある小節線を強調表示
-            g.setColour(juce::Colour(
-                GridVisualConfig::LOOP_MARKER_COLOR_R,
-                GridVisualConfig::LOOP_MARKER_COLOR_G,
-                GridVisualConfig::LOOP_MARKER_COLOR_B,
-                GridVisualConfig::LOOP_MARKER_ALPHA
-            ));
-            juce::Path markerPath;
-            markerPath.addLineSegment(juce::Line<float>(x, 0.0f, x, (float)(TOTAL_NOTES * GRID_CELL_SIZE)), 
-                                    GridVisualConfig::LOOP_MARKER_THICKNESS);
-            g.strokePath(markerPath, juce::PathStrokeType(GridVisualConfig::LOOP_MARKER_THICKNESS));
+            g.setColour(juce::Colours::white.withAlpha(GridVisualConfig::BAR_LINE_ALPHA));
+            juce::Path path;
+            path.addLineSegment(juce::Line<float>(xPos, 0.0f, xPos, (float)(TOTAL_NOTES * GRID_CELL_SIZE)), 
+                              GridVisualConfig::BAR_LINE_THICKNESS);
+            g.strokePath(path, juce::PathStrokeType(GridVisualConfig::BAR_LINE_THICKNESS));
             
-            // ループ回数を表示
-            g.setColour(juce::Colours::white);
-            g.setFont(GridVisualConfig::LOOP_COUNT_FONT_SIZE);
-            g.drawText("L:" + juce::String(it->loopCount), x + 5, 5, 40, 20, juce::Justification::left);
+            // 小節番号を特定（小節位置からループマーカー参照用）
+            int barIndex = 0;
+            int accumulatedTicks = 0;
+            for (int b = 0; b < timeSignatures.size(); ++b) {
+                accumulatedTicks += timeSignatures[b].getTotalTicks();
+                if (accumulatedTicks > tickPos) {
+                    barIndex = b;
+                    break;
+                }
+            }
+            
+            // ループマーカーの描画
+            auto it = std::find_if(loopMarkers.begin(), loopMarkers.end(),
+                                 [barIndex](const LoopMarker& marker) {
+                                     return marker.barIndex == barIndex;
+                                 });
+            
+            if (it != loopMarkers.end())
+            {
+                // ループマーカーがある小節線を強調表示
+                g.setColour(juce::Colour(
+                    GridVisualConfig::LOOP_MARKER_COLOR_R,
+                    GridVisualConfig::LOOP_MARKER_COLOR_G,
+                    GridVisualConfig::LOOP_MARKER_COLOR_B,
+                    GridVisualConfig::LOOP_MARKER_ALPHA
+                ));
+                juce::Path markerPath;
+                markerPath.addLineSegment(juce::Line<float>(xPos, 0.0f, xPos, (float)(TOTAL_NOTES * GRID_CELL_SIZE)), 
+                                        GridVisualConfig::LOOP_MARKER_THICKNESS);
+                g.strokePath(markerPath, juce::PathStrokeType(GridVisualConfig::LOOP_MARKER_THICKNESS));
+                
+                // ループ回数を表示
+                g.setColour(juce::Colours::white);
+                g.setFont(GridVisualConfig::LOOP_COUNT_FONT_SIZE);
+                g.drawText("L:" + juce::String(it->loopCount), xPos + 5, 5, 40, 20, juce::Justification::left);
+            }
         }
-
-        x += barWidth;
+        else if (lineType == GridLineType::Beat)
+        {
+            // 拍線の描画
+            g.setColour(juce::Colours::white.withAlpha(GridVisualConfig::BEAT_LINE_ALPHA));
+            juce::Path beatPath;
+            beatPath.addLineSegment(juce::Line<float>(xPos, 0.0f, xPos, (float)(TOTAL_NOTES * GRID_CELL_SIZE)),
+                                  GridVisualConfig::BEAT_LINE_THICKNESS);
+            g.strokePath(beatPath, juce::PathStrokeType(GridVisualConfig::BEAT_LINE_THICKNESS));
+        }
+        else // GridLineType::Division
+        {
+            // 分割線の描画
+            g.setColour(juce::Colours::darkgrey.withAlpha(GridVisualConfig::GRID_LINE_ALPHA));
+            juce::Path subdivPath;
+            subdivPath.addLineSegment(juce::Line<float>(xPos, 0.0f, xPos, (float)(TOTAL_NOTES * GRID_CELL_SIZE)),
+                                    GridVisualConfig::GRID_LINE_THICKNESS);
+            g.strokePath(subdivPath, juce::PathStrokeType(GridVisualConfig::GRID_LINE_THICKNESS));
+        }
     }
 
     // オクターブ線とグリッド線
@@ -924,45 +1179,77 @@ void SequencerGrid::GridContent::paint(juce::Graphics& g)
         }
     }
 
-    // ノート描画
-    for (int note = 0; note < TOTAL_NOTES; ++note)
+    // ノート描画（新しいノート管理方式）
+    for (const auto& note : notes)
     {
-        for (int tick = 0; tick < grid[note].size(); ++tick)
+        // ノートの位置と大きさを計算
+        int noteStartX = static_cast<int>(note.startTick * pixelsPerTick + 0.5f);
+        int noteDurationPx = static_cast<int>((note.endTick - note.startTick + 1) * pixelsPerTick + 0.5f);
+        
+        // ノートの描画範囲を調整
+        int rectPadding = 1;
+        juce::Rectangle<int> noteRect(
+            noteStartX + rectPadding,
+            (TOTAL_NOTES - 1 - note.pitch) * GRID_CELL_SIZE + rectPadding,
+            noteDurationPx - (rectPadding * 2),
+            GRID_CELL_SIZE - (rectPadding * 2)
+        );
+
+        // ノートの色を設定
+        juce::Colour noteColor(
+            GridVisualConfig::NOTE_COLOR_R,
+            GridVisualConfig::NOTE_COLOR_G,
+            GridVisualConfig::NOTE_COLOR_B,
+            GridVisualConfig::NOTE_COLOR_ALPHA
+        );
+
+        if (note.isSelected)
         {
-            if (grid[note][tick].isOn)
-            {
-                juce::Rectangle<int> noteRect(
-                    SequencerGrid::tickToX(tick) + 1,
-                    (TOTAL_NOTES - 1 - note) * GRID_CELL_SIZE + 1,
-                    SequencerGrid::tickToX(grid[note][tick].duration) - 2,
-                    GRID_CELL_SIZE - 2
-                );
-
-                // ノートの色を設定
-                juce::Colour noteColor(
-                    GridVisualConfig::NOTE_COLOR_R,
-                    GridVisualConfig::NOTE_COLOR_G,
-                    GridVisualConfig::NOTE_COLOR_B,
-                    GridVisualConfig::NOTE_COLOR_ALPHA
-                );
-
-                if (grid[note][tick].isSelected)
-                {
-                    g.setColour(noteColor.brighter(GridVisualConfig::SELECTED_NOTE_BRIGHTNESS));
-                }
-                else
-                {
-                    g.setColour(noteColor);
-                }
-                g.fillRect(noteRect);
-
-                if (grid[note][tick].isSelected)
-                {
-                    g.setColour(noteColor.darker(GridVisualConfig::SELECTED_NOTE_BORDER_DARKNESS));
-                    g.drawRect(noteRect, GridVisualConfig::SELECTED_NOTE_BORDER_THICKNESS);
-                }
-            }
+            g.setColour(noteColor.brighter(GridVisualConfig::SELECTED_NOTE_BRIGHTNESS));
         }
+        else
+        {
+            g.setColour(noteColor);
+        }
+        g.fillRect(noteRect);
+
+        if (note.isSelected)
+        {
+            g.setColour(noteColor.darker(GridVisualConfig::SELECTED_NOTE_BORDER_DARKNESS));
+            g.drawRect(noteRect, GridVisualConfig::SELECTED_NOTE_BORDER_THICKNESS);
+        }
+    }
+    
+    // プレビューの描画
+    if (currentPreview.isActive)
+    {
+        // プレビューノートの位置と大きさを計算
+        int noteStartX = static_cast<int>(currentPreview.startTick * pixelsPerTick + 0.5f);
+        int noteDurationPx = static_cast<int>((currentPreview.endTick - currentPreview.startTick + 1) * pixelsPerTick + 0.5f);
+        
+        // プレビューノートの描画範囲を調整
+        int rectPadding = 1;
+        juce::Rectangle<int> noteRect(
+            noteStartX + rectPadding,
+            (TOTAL_NOTES - 1 - currentPreview.pitch) * GRID_CELL_SIZE + rectPadding,
+            noteDurationPx - (rectPadding * 2),
+            GRID_CELL_SIZE - (rectPadding * 2)
+        );
+
+        // プレビューノートの色を設定（通常のノートより半透明に）
+        juce::Colour previewColor(
+            GridVisualConfig::NOTE_COLOR_R,
+            GridVisualConfig::NOTE_COLOR_G,
+            GridVisualConfig::NOTE_COLOR_B,
+            GridVisualConfig::NOTE_COLOR_ALPHA * 0.7f
+        );
+        
+        g.setColour(previewColor);
+        g.fillRect(noteRect);
+        
+        // 枠線を描画
+        g.setColour(previewColor.darker(0.3f).withAlpha(0.7f));
+        g.drawRect(noteRect, 1.5f);
     }
 
     // 再生位置の表示（現在の小節の背景）
@@ -980,14 +1267,14 @@ void SequencerGrid::GridContent::paint(juce::Graphics& g)
             int barTicks = timeSignatures[displayBarIndex].getTotalTicks();
             
             // 現在の小節を背景色で表示
-            int xPos = SequencerGrid::tickToX(barStartTick);
-            int barWidth = SequencerGrid::tickToX(barTicks);
+            int xPos = static_cast<int>(barStartTick * pixelsPerTick + 0.5f);
+            int barWidth = static_cast<int>(barTicks * pixelsPerTick + 0.5f);
             g.setColour(juce::Colours::yellow.withAlpha(0.3f));
             g.fillRect(xPos, 0, barWidth, TOTAL_NOTES * GRID_CELL_SIZE);
         }
 
         // 再生位置を赤線で表示
-        int playX = SequencerGrid::tickToX(displayPlayTick);
+        int playX = static_cast<int>(displayPlayTick * pixelsPerTick + 0.5f);
         g.setColour(juce::Colours::red);
         g.drawLine(playX, 0, playX, TOTAL_NOTES * GRID_CELL_SIZE, 2.0f);
         
@@ -1004,20 +1291,14 @@ void SequencerGrid::setTimeSignature(int barIndex, const TimeSignature& timeSig)
     {
         timeSignatures[barIndex] = timeSig;
         totalTicks = getTotalTicks();
-
-        // グリッドのサイズを更新
-        std::vector<std::vector<Note>> newGrid(TOTAL_NOTES, std::vector<Note>(totalTicks));
-
-        // 既存のノートを新しいグリッドにコピー
-        for (int note = 0; note < TOTAL_NOTES; ++note)
-        {
-            for (int tick = 0; tick < std::min(totalTicks, (int)grid[note].size()); ++tick)
-            {
-                newGrid[note][tick] = grid[note][tick];
-            }
-        }
-
-        grid = std::move(newGrid);
+        
+        // ノートの範囲を調整
+        adjustNotesToTotalTicks();
+        
+        // グリッド線の位置を再計算
+        calculateGridLinePositions();
+        
+        // グリッドサイズを更新
         updateGridSize();
         gridContent.repaint();
     }
@@ -1142,4 +1423,76 @@ int SequencerGrid::findNextLoopMarkerTick(int currentTick) const
             return marker.tickPosition;
     }
     return totalTicks;  // 次のマーカーがない場合は曲の終わり
+}
+
+// ノートをtotalTicksの範囲内に調整するメソッド
+void SequencerGrid::adjustNotesToTotalTicks()
+{
+    // 各ノートがtotalTicksの範囲を超えていないかチェック
+    for (auto& note : notes)
+    {
+        if (note.startTick >= totalTicks)
+        {
+            // 範囲外のノートは削除対象にマーク
+            note.isSelected = true;
+        }
+        else if (note.endTick >= totalTicks)
+        {
+            // 終了位置が範囲を超える場合は調整
+            note.endTick = totalTicks - 1;
+        }
+    }
+
+    // 範囲外のノートを削除
+    notes.erase(
+        std::remove_if(notes.begin(), notes.end(), 
+                     [this](const Note& note) { return note.isSelected && note.startTick >= totalTicks; }),
+        notes.end());
+}
+
+// 与えられたtickの左側にある最も近いグリッド線の位置を返す
+int SequencerGrid::findLeftGridPosition(int tick) const
+{
+    if (gridLinePositions.empty())
+        return tick;
+    
+    // tick位置が最初のグリッド線より前の場合
+    if (tick <= gridLinePositions.front().tick)
+        return gridLinePositions.front().tick;
+    
+    // 二分探索で位置を検索
+    auto it = std::lower_bound(gridLinePositions.begin(), gridLinePositions.end(), tick,
+                              [](const GridLinePosition& pos, int tickValue) {
+                                  return pos.tick < tickValue;
+                              });
+    
+    // 左側のグリッド線を取得
+    if (it != gridLinePositions.begin()) {
+        return (it - 1)->tick;
+    }
+    
+    return gridLinePositions.front().tick;
+}
+
+// 与えられたtickの右側にある最も近いグリッド線の位置を返す
+int SequencerGrid::findRightGridPosition(int tick) const
+{
+    if (gridLinePositions.empty())
+        return tick;
+    
+    // tick位置が最後のグリッド線より後の場合
+    if (tick >= gridLinePositions.back().tick)
+        return gridLinePositions.back().tick;
+    
+    // 二分探索で位置を検索
+    auto it = std::lower_bound(gridLinePositions.begin(), gridLinePositions.end(), tick,
+                              [](const GridLinePosition& pos, int tickValue) {
+                                  return pos.tick < tickValue;
+                              });
+    
+    // ちょうどtickと一致するグリッド線がある場合
+    if (it != gridLinePositions.end())
+        return it->tick;
+    
+    return gridLinePositions.back().tick;
 }

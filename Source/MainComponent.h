@@ -62,6 +62,9 @@ private:
         juce::Label barLabel;             // 小節番号
         juce::Slider loopCountSlider;     // ループ回数スライダー
         juce::Label loopCountLabel;       // ループ回数ラベル
+        juce::Label tsLabel;              // 拍子(ts:)ラベル
+        juce::Label splitLabel;           // 分割(split:)ラベル
+        std::unique_ptr<juce::Label> slashLabel; // 分子/分母のスラッシュ
     };
     std::vector<std::unique_ptr<TimeSignatureControls>> timeSignatureControls;
 

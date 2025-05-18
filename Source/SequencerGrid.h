@@ -8,7 +8,20 @@ class SequencerGrid : public juce::Component,
                      public juce::KeyListener
 {
 public:
-    // ノートイベントの構造体
+    // 新しいノート構造体（単一のノートを表現）
+    struct Note {
+        int pitch;            // ノートの高さ（MIDI番号）
+        int startTick;        // 開始位置（tick）
+        int endTick;          // 終了位置（tick）
+        bool isSelected;      // 選択状態
+        
+        Note(int p, int start, int end, bool selected = false)
+            : pitch(p), startTick(start), endTick(end), isSelected(selected) {}
+            
+        int getDuration() const { return endTick - startTick + 1; }
+    };
+
+    // ノートイベント（再生時用）
     struct NoteEvent {
         int pitch;
         int position;
@@ -22,6 +35,31 @@ public:
         int loopCount;       // ループ回数
         int initialLoopCount; // 初期ループ回数（リセット用）
         int tickPosition;    // マーカーのtick位置
+    };
+
+    // ドラッグプレビュー用
+    struct NotePreview {
+        int pitch;
+        int startTick;
+        int endTick;
+        bool isActive;
+    };
+
+    // グリッド線タイプの列挙型
+    enum class GridLineType
+    {
+        Bar,      // 小節線
+        Beat,     // 拍線
+        Division  // 分割線
+    };
+    
+    // グリッド線位置情報の構造体
+    struct GridLinePosition
+    {
+        int tick;          // tick位置
+        GridLineType type; // グリッド線の種類
+        
+        GridLinePosition(int t, GridLineType tp) : tick(t), type(tp) {}
     };
 
     // コンストラクタとデストラクタ
@@ -75,14 +113,7 @@ private:
     static constexpr int NOTES_PER_OCTAVE = 12;
     static constexpr int TOTAL_NOTES = 128;
 
-    // グリッドのノート情報
-    struct Note {
-        bool isOn = false;
-        int duration = 480;  // デフォルトは4分音符（480tick）
-        bool isSelected = false;
-    };
-
-    // アクティブなノートの情報
+    // アクティブなノートの情報（再生中）
     struct ActiveNote {
         int startTick;
         int endTick;
@@ -115,24 +146,29 @@ private:
     class GridContent : public juce::Component
     {
     public:
-        GridContent(std::vector<std::vector<Note>>& g, int& pos, bool& playing,
+        GridContent(std::vector<Note>& notes, int& pos, bool& playing,
                    const std::vector<TimeSignature>& ts,
+                   const std::vector<GridLinePosition>& gridPositions,
                    bool& useCustomPos, int& customPos,
                    const std::vector<PrecalculatedBarEvent>& barEvents,
                    int& barIdx, int& displayPos, int& loopIterationCount,
-                   const std::vector<LoopMarker>& loopMarkers)
-            : grid(g), currentPlayTick(pos), isPlaying(playing),
-              timeSignatures(ts), useCustomPlayPosition(useCustomPos),
+                   const std::vector<LoopMarker>& loopMarkers,
+                   NotePreview& preview)
+            : notes(notes), currentPlayTick(pos), isPlaying(playing),
+              timeSignatures(ts), gridLinePositions(gridPositions),
+              useCustomPlayPosition(useCustomPos),
               customPlayTick(customPos), precalculatedBarEvents(barEvents),
               currentBarIndex(barIdx), displayPlayTick(displayPos),
-              currentLoopIteration(loopIterationCount), loopMarkers(loopMarkers) {}
+              currentLoopIteration(loopIterationCount), loopMarkers(loopMarkers),
+              currentPreview(preview) {}
 
         void paint(juce::Graphics& g) override;
 
-        std::vector<std::vector<Note>>& grid;
+        std::vector<Note>& notes;
         int& currentPlayTick;
         bool& isPlaying;
         const std::vector<TimeSignature>& timeSignatures;
+        const std::vector<GridLinePosition>& gridLinePositions;
         bool& useCustomPlayPosition;
         int& customPlayTick;
         const std::vector<PrecalculatedBarEvent>& precalculatedBarEvents;
@@ -140,6 +176,7 @@ private:
         int& displayPlayTick;
         int& currentLoopIteration;
         const std::vector<LoopMarker>& loopMarkers;
+        NotePreview& currentPreview;
     };
 
     // メンバ変数
@@ -148,8 +185,9 @@ private:
     double tempo = 120.0;
     bool isPlaying = false;
     
-    // グリッド関連
-    std::vector<std::vector<Note>> grid;  // グリッドデータ（tickベース）
+    // ノート管理（新しい方式）
+    std::vector<Note> notes;                // ノートのリスト
+    std::vector<GridLinePosition> gridLinePositions;  // グリッド線のtick位置と種類を保存
     std::vector<TimeSignature> timeSignatures;  // 小節ごとの拍子情報
     
     // 再生関連
@@ -182,11 +220,16 @@ private:
     
     // ドラッグ操作用
     bool isDragging = false;
+    bool isDragMoved = false;        // ドラッグ中に位置が変わったかどうか
+    bool isDeleteOperation = false;  // 削除操作を行っているかどうか
     int dragStartTick = -1;
     int dragStartNote = -1;
     int dragEndTick = -1;
     int dragEndNote = -1;
+    int clickedNoteIndex = -1;       // クリックされたノートのインデックス
     bool isSelectionDrag = false;
+    int editingNotePitch = -1;       // 現在編集中のノートのピッチ
+    NotePreview currentPreview = { 0, 0, 0, false };  // プレビュー情報
     
     // UI部品
     juce::Viewport viewport;
@@ -195,14 +238,26 @@ private:
     // プライベートメソッド
     void updateGridSize();
     int xToTick(int x) const;
-    static int tickToX(int tick);
+    int tickToX(int tick) const;
     int yToNote(int y) const;
     void updateTimerInterval();
-    bool setNoteDuration(int note, int startTick, int endTick);
-    void clearSelectedNotes();
+    
+    // ノート操作メソッド（新しい方式）
+    void createOrUpdateNote(int pitch, int startTick, int endTick);
+    void createContinuousNotes(int pitch, int startTick, int endTick);
     void selectNotesInRange(int startTick, int startNote, int endTick, int endNote);
+    void clearSelectedNotes();
+    void calculateGridLinePositions();    // グリッド線の位置を計算
+    int findNearestGridPosition(int tick, bool preferNext = false) const;  // 最寄りのグリッド位置を探す
+    int findLeftGridPosition(int tick) const;     // 左側の最も近いグリッド位置を探す
+    int findRightGridPosition(int tick) const;    // 右側の最も近いグリッド位置を探す
+    void adjustNotesToTotalTicks();       // ノートの長さをtotalTicksに合わせて調整
+    
+    // 小節関連ヘルパーメソッド
     static int getBarFromTick(int tick, const std::vector<TimeSignature>& timeSignatures);
     int getTickInBar(int tick) const;
+    
+    // 再生/イベント関連
     void precalculateEvents();  // イベントの事前計算
     int findNextLoopMarkerTick(int currentTick) const;  // 次のループマーカーを探す
     int getTickPositionForBar(int barIndex) const;  // 小節のtick位置を取得
