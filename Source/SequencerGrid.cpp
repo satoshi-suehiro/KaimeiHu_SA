@@ -156,7 +156,7 @@ void SequencerGrid::mouseDrag(const juce::MouseEvent& event)
         }
         int currentNote = rawNote;
 
-        if (currentTick >= 0 && currentTick < totalTicks &&
+        if (currentTick >= 0 && 
             currentNote >= 0 && currentNote < TOTAL_NOTES)
         {
             // ドラッグしたことを記録
@@ -174,6 +174,10 @@ void SequencerGrid::mouseDrag(const juce::MouseEvent& event)
                 // プレビューを更新
                 int first = std::min(dragStartTick, dragEndTick);
                 int last = std::max(dragStartTick, dragEndTick);
+                
+                // totalTicksの範囲に制限
+                if (last >= totalTicks)
+                    last = totalTicks - 1;
                 
                 currentPreview.startTick = first;
                 currentPreview.endTick = last;
@@ -250,6 +254,10 @@ void SequencerGrid::createOrUpdateNote(int pitch, int startTick, int endTick)
     // 開始と終了を正規化
     int first = std::min(startTick, endTick);
     int last = std::max(startTick, endTick);
+    
+    // 範囲チェック
+    if (first < 0) first = 0;
+    if (last >= totalTicks) last = totalTicks - 1;
 
     // ログ出力
     juce::Logger::writeToLog("ノート作成処理開始: ピッチ=" + juce::String(pitch) + 
@@ -317,6 +325,10 @@ void SequencerGrid::createContinuousNotes(int pitch, int startTick, int endTick)
     // 開始と終了を正規化
     int first = std::min(startTick, endTick);
     int last = std::max(startTick, endTick);
+    
+    // 範囲チェック
+    if (first < 0) first = 0;
+    if (last >= totalTicks) last = totalTicks - 1;
 
     // ログ出力
     juce::Logger::writeToLog("連続ノート作成: ピッチ=" + juce::String(pitch) + 
@@ -1482,7 +1494,7 @@ int SequencerGrid::findRightGridPosition(int tick) const
     
     // tick位置が最後のグリッド線より後の場合
     if (tick >= gridLinePositions.back().tick)
-        return gridLinePositions.back().tick;
+        return totalTicks; // 曲の終わりまでを返す
     
     // 二分探索で位置を検索
     auto it = std::lower_bound(gridLinePositions.begin(), gridLinePositions.end(), tick,
