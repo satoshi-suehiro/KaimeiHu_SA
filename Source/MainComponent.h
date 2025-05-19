@@ -35,9 +35,6 @@ public:
 
 private:
     void updateMidiOutput();
-    void updateTimeSignatureControls();
-    void createTimeSignatureControls();
-    void updateTimeSignature(int barIndex);
 
     std::unique_ptr<SequencerGrid> sequencerGrid;
     juce::Slider tempoSlider;
@@ -52,21 +49,6 @@ private:
     // 小節数コントロール
     juce::Label barsLabel;
     juce::Slider barsSlider;
-
-    // 拍子設定用のUIコントロール
-    struct TimeSignatureControls
-    {
-        juce::ComboBox denominatorBox;    // 拍子の分母（音符の種類）
-        juce::ComboBox numeratorBox;      // 拍子の分子（拍数）
-        juce::ComboBox subdivisionBox;    // 細分数
-        juce::Label barLabel;             // 小節番号
-        juce::Slider loopCountSlider;     // ループ回数スライダー
-        juce::Label loopCountLabel;       // ループ回数ラベル
-        juce::Label tsLabel;              // 拍子(ts:)ラベル
-        juce::Label splitLabel;           // 分割(split:)ラベル
-        std::unique_ptr<juce::Label> slashLabel; // 分子/分母のスラッシュ
-    };
-    std::vector<std::unique_ptr<TimeSignatureControls>> timeSignatureControls;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MainComponent)
 };

@@ -1143,11 +1143,6 @@ void SequencerGrid::GridContent::paint(juce::Graphics& g)
                 markerPath.addLineSegment(juce::Line<float>(xPos, 0.0f, xPos, (float)(TOTAL_NOTES * GRID_CELL_SIZE)), 
                                         GridVisualConfig::LOOP_MARKER_THICKNESS);
                 g.strokePath(markerPath, juce::PathStrokeType(GridVisualConfig::LOOP_MARKER_THICKNESS));
-                
-                // ループ回数を表示
-                g.setColour(juce::Colours::white);
-                g.setFont(GridVisualConfig::LOOP_COUNT_FONT_SIZE);
-                g.drawText("L:" + juce::String(it->loopCount), xPos + 5, 5, 40, 20, juce::Justification::left);
             }
         }
         else if (lineType == GridLineType::Beat)
@@ -1289,11 +1284,6 @@ void SequencerGrid::GridContent::paint(juce::Graphics& g)
         int playX = static_cast<int>(displayPlayTick * pixelsPerTick + 0.5f);
         g.setColour(juce::Colours::red);
         g.drawLine(playX, 0, playX, TOTAL_NOTES * GRID_CELL_SIZE, 2.0f);
-        
-        // ループ回数を表示
-        g.setColour(juce::Colours::white);
-        g.setFont(16.0f);
-        g.drawText("Loop: " + juce::String(currentLoopIteration), 10, 10, 100, 20, juce::Justification::left);
     }
 }
 
