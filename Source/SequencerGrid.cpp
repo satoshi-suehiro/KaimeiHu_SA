@@ -1,6 +1,7 @@
 ﻿#include "SequencerGrid.h"
 #include "KeyConfig.h"
 #include "GridVisualConfig.h"
+#include "BarSettingsComponent.h"
 
 SequencerGrid::SequencerGrid(int bars)
     : numBars(bars),
@@ -1300,9 +1301,29 @@ void SequencerGrid::setTimeSignature(int barIndex, const TimeSignature& timeSig)
         // グリッド線の位置を再計算
         calculateGridLinePositions();
         
+        // すべてのループマーカーの位置を更新
+        for (auto& marker : loopMarkers)
+        {
+            // マーカーの小節位置を更新
+            marker.tickPosition = getTickPositionForBar(marker.barIndex);
+        }
+        
+        // ループイベントを再計算
+        precalculatedLoopEvents.clear();
+        precalculateLoopEvents();
+        
         // グリッドサイズを更新
         updateGridSize();
         gridContent.repaint();
+        
+        // BarSettingsComponentのUIを更新（ループマーカー表示を含む）
+        if (barSettingsComponent != nullptr)
+        {
+            for (auto& marker : loopMarkers)
+            {
+                barSettingsComponent->updateLoopMarkerUI(marker.barIndex);
+            }
+        }
     }
 }
 
@@ -1328,6 +1349,19 @@ void SequencerGrid::toggleLoopMarker(int barIndex)
         // マーカーが存在しない場合は追加
         int tickPos = getTickPositionForBar(barIndex);
         loopMarkers.push_back({barIndex, 1, 1, tickPos});
+    }
+    
+    // ループイベントを再計算
+    precalculatedLoopEvents.clear();
+    precalculateLoopEvents();
+    
+    // グリッドのUI更新
+    gridContent.repaint();
+    
+    // BarSettingsComponentがセットされている場合、そのUIも更新
+    if (barSettingsComponent != nullptr)
+    {
+        barSettingsComponent->updateLoopMarkerUI(barIndex);
     }
 }
 
@@ -1358,6 +1392,10 @@ void SequencerGrid::setLoopMarkerCount(int barIndex, int count)
     {
         it->loopCount = count;
         it->initialLoopCount = count; // 初期値も更新
+        
+        // ループイベントを再計算
+        precalculatedLoopEvents.clear();
+        precalculateLoopEvents();
     }
 }
 

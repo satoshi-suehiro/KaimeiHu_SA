@@ -4,6 +4,7 @@
 #include <juce_audio_utils/juce_audio_utils.h>
 #include "SequencerGrid.h"
 #include "TimeSignature.h"
+#include "BarSettingsComponent.h"
 
 class MainComponent : public juce::Component,
                      private juce::Timer
@@ -35,8 +36,10 @@ public:
 
 private:
     void updateMidiOutput();
+    void updateBarSettings();
 
     std::unique_ptr<SequencerGrid> sequencerGrid;
+    std::unique_ptr<BarSettingsComponent> barSettings;
     juce::Slider tempoSlider;
     juce::Label tempoLabel;
     juce::TextButton playButton;

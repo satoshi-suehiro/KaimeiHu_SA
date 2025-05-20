@@ -3,6 +3,8 @@
 #include <juce_gui_extra/juce_gui_extra.h>
 #include "TimeSignature.h"
 
+class BarSettingsComponent; // Forward declaration
+
 class SequencerGrid : public juce::Component,
                      public juce::Timer,
                      public juce::KeyListener
@@ -104,8 +106,21 @@ public:
     bool hasLoopMarker(int barIndex) const;
     void clearAllLoopMarkers();
 
+    // BarSettingsComponentへの参照を設定
+    void setBarSettingsComponent(BarSettingsComponent* barSettings) { barSettingsComponent = barSettings; }
+
     // ノート操作時のコールバック
     std::function<void(const NoteEvent&)> onNoteEvent;
+
+    // tick位置と座標変換
+    int tickToX(int tick) const;
+    int xToTick(int x) const;
+    
+    // 小節のtick位置を取得
+    int getTickPositionForBar(int barIndex) const;
+    
+    // Viewportへのアクセス
+    juce::Viewport* getViewport() { return &viewport; }
 
 private:
     // 定数
@@ -234,11 +249,10 @@ private:
     // UI部品
     juce::Viewport viewport;
     GridContent gridContent;
+    BarSettingsComponent* barSettingsComponent = nullptr; // 追加: BarSettingsComponentへの参照
 
     // プライベートメソッド
     void updateGridSize();
-    int xToTick(int x) const;
-    int tickToX(int tick) const;
     int yToNote(int y) const;
     void updateTimerInterval();
     
@@ -260,7 +274,6 @@ private:
     // 再生/イベント関連
     void precalculateEvents();  // イベントの事前計算
     int findNextLoopMarkerTick(int currentTick) const;  // 次のループマーカーを探す
-    int getTickPositionForBar(int barIndex) const;  // 小節のtick位置を取得
     void processLoopEvents(int currentTick);  // ループイベントを処理
     void precalculateLoopEvents();  // ループイベントを事前計算
     

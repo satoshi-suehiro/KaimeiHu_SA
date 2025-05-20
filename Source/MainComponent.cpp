@@ -7,6 +7,13 @@ MainComponent::MainComponent()
     sequencerGrid->setWantsKeyboardFocus(true);
     sequencerGrid->grabKeyboardFocus();
 
+    // 小節設定コンポーネントを初期化
+    barSettings = std::make_unique<BarSettingsComponent>(sequencerGrid.get());
+    addAndMakeVisible(barSettings.get());
+    
+    // SequencerGridにBarSettingsComponentへの参照を設定
+    sequencerGrid->setBarSettingsComponent(barSettings.get());
+
     tempoSlider.setRange(20.0, 300.0, 1.0);
     tempoSlider.setValue(120.0, juce::dontSendNotification);
     tempoSlider.setTextBoxStyle(juce::Slider::TextBoxRight, false, 50, 20);
@@ -82,6 +89,7 @@ MainComponent::MainComponent()
     barsSlider.onValueChange = [this]
     {
         sequencerGrid->setNumBars((int)barsSlider.getValue());
+        updateBarSettings();
     };
 
     playButton.onClick = [this]
@@ -108,6 +116,7 @@ MainComponent::MainComponent()
     clearLoopMarkersButton.onClick = [this]
     {
         sequencerGrid->clearAllLoopMarkers();
+        updateBarSettings();
     };
 
     sequencerGrid->onNoteEvent = [this](const SequencerGrid::NoteEvent& event)
@@ -142,7 +151,36 @@ MainComponent::MainComponent()
 
 void MainComponent::timerCallback()
 {
-    // ループマーカー関連のUI表示更新はなし
+    // スクロール位置同期
+    auto* viewport = sequencerGrid->getViewport();
+    if (viewport != nullptr)
+    {
+        auto pos = viewport->getViewPosition();
+        auto viewedComponent = viewport->getViewedComponent();
+        
+        // 小節設定コンポーネントのスクロール位置を同期
+        barSettings->syncViewportPosition(pos.getX(), 0);
+        
+        // シーケンサーグリッドのサイズが変わった場合、小節設定コンポーネントも更新
+        static juce::Rectangle<int> lastGridSize;
+        juce::Rectangle<int> currentGridSize(viewedComponent->getWidth(), viewedComponent->getHeight());
+        
+        if (lastGridSize != currentGridSize)
+        {
+            // 小節設定の更新（ループマーカーの状態やサイズが変わった場合）
+            updateBarSettings();
+            lastGridSize = currentGridSize;
+        }
+    }
+
+    // 小節設定の更新（ループマーカーの状態などが変わった場合）
+    updateBarSettings();
+}
+
+void MainComponent::updateBarSettings()
+{
+    // 小節設定パネルを更新
+    barSettings->repaint();
 }
 
 void MainComponent::updateMidiOutput()
@@ -179,5 +217,8 @@ void MainComponent::resized()
     midiDeviceBox.setBounds(topArea.removeFromLeft(200).reduced(5));
     barsSlider.setBounds(topArea2.removeFromLeft(200).withTrimmedLeft(50));
 
+    // 小節設定コンポーネントとシーケンサーグリッドを配置
+    auto barSettingsHeight = 120;
+    barSettings->setBounds(area.removeFromTop(barSettingsHeight));
     sequencerGrid->setBounds(area);
 }
