@@ -37,6 +37,11 @@ public:
         int loopCount;       // ループ回数
         int initialLoopCount; // 初期ループ回数（リセット用）
         int tickPosition;    // マーカーのtick位置
+        int currentIteration; // 現在の反復回数（表示用）
+        
+        LoopMarker(int bar, int count, int initial, int tick)
+            : barIndex(bar), loopCount(count), initialLoopCount(initial), 
+              tickPosition(tick), currentIteration(0) {}
     };
 
     // ドラッグプレビュー用

@@ -7,7 +7,6 @@ class SequencerGrid;
 
 // Bar settings component for time signature and loop settings
 class BarSettingsComponent : public juce::Component,
-                            public juce::Slider::Listener,
                             public juce::ComboBox::Listener
 {
 public:
@@ -23,6 +22,9 @@ public:
     // Method to update loop marker UI when loop marker is toggled
     void updateLoopMarkerUI(int barIndex);
     
+    // Method to update loop iteration count
+    void updateLoopIterationCount(int barIndex, int currentIteration, int maxIterations);
+
     // Canvas component for bar settings
     class BarSettingsCanvas : public juce::Component
     {
@@ -34,9 +36,11 @@ public:
         void resized() override;
         void updateSize();
         
+        // Method to update loop iteration count
+        void updateLoopIterationCount(int barIndex, int currentIteration, int maxIterations);
+        
         // Bar settings panel class - UI for each bar's settings
         class BarSettingsPanel : public juce::Component,
-                                public juce::Slider::Listener,
                                 public juce::ComboBox::Listener
         {
         public:
@@ -47,15 +51,13 @@ public:
             void resized() override;
             void updateSettings();
             void updateLoopCountVisibility();
+            void updateLoopIterationCount(int currentIteration, int maxIterations);
             
             // Get the current TimeSignature for this bar
             TimeSignature getTimeSignature() const;
             
             int getBarIndex() const { return barIndex; }
         
-        private:
-            // Slider::Listener
-            void sliderValueChanged(juce::Slider* slider) override;
             // ComboBox::Listener
             void comboBoxChanged(juce::ComboBox* comboBox) override;
             
@@ -71,20 +73,23 @@ public:
             juce::Label subdivisionLabel;
             juce::Label loopCountLabel;
             
+            // Loop iteration display variables
+            int currentLoopIteration = 0;
+            int maxLoopIterations = 0;
+            bool showLoopIteration = false;
+            
             bool isUpdating = false;
         };
         
-        juce::OwnedArray<BarSettingsPanel> barPanels;
+        juce::OwnedArray<BarSettingsPanel> panels;
         SequencerGrid* grid;
     };
 
 private:
-    // Slider::Listener
-    void sliderValueChanged(juce::Slider* slider) override;
     // ComboBox::Listener
     void comboBoxChanged(juce::ComboBox* comboBox) override;
     
     SequencerGrid* grid;
     juce::Viewport viewport;
-    BarSettingsCanvas canvas;
+    std::unique_ptr<BarSettingsCanvas> canvas;
 }; 

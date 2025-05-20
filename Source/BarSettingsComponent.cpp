@@ -7,11 +7,11 @@
 //==============================================================================
 
 BarSettingsComponent::BarSettingsComponent(SequencerGrid* g)
-    : grid(g),
-      canvas(g)
+    : grid(g)
 {
+    canvas = std::make_unique<BarSettingsCanvas>(g);
     addAndMakeVisible(viewport);
-    viewport.setViewedComponent(&canvas, false);
+    viewport.setViewedComponent(canvas.get(), false);
     viewport.setScrollBarsShown(false, false);
 }
 
@@ -31,26 +31,21 @@ void BarSettingsComponent::paint(juce::Graphics& g)
 void BarSettingsComponent::resized()
 {
     viewport.setBounds(getLocalBounds());
-    canvas.updateSize();
+    canvas->updateSize();
 }
 
 void BarSettingsComponent::syncViewportPosition(int newX, int newY)
 {
     // まずキャンバスサイズが最新か確認
     int expectedWidth = grid->tickToX(grid->getTotalTicks());
-    if (canvas.getWidth() != expectedWidth)
+    if (canvas->getWidth() != expectedWidth)
     {
         // サイズが異なる場合は更新
-        canvas.updateSize();
+        canvas->updateSize();
     }
     
     // スクロール位置を設定
     viewport.setViewPosition(newX, newY);
-}
-
-void BarSettingsComponent::sliderValueChanged(juce::Slider*)
-{
-    // 親クラスからのスライダー変更はなし
 }
 
 void BarSettingsComponent::comboBoxChanged(juce::ComboBox*)
@@ -93,9 +88,9 @@ void BarSettingsComponent::BarSettingsCanvas::resized()
         
         // パネルの位置設定
         int panelX = grid->tickToX(barStartTick);
-        if (i < barPanels.size())
+        if (i < panels.size())
         {
-            barPanels[i]->setBounds(panelX, 0, barWidth, getHeight());
+            panels[i]->setBounds(panelX, 0, barWidth, getHeight());
         }
     }
 }
@@ -106,23 +101,23 @@ void BarSettingsComponent::BarSettingsCanvas::updateSize()
     int numBars = grid->getNumBars();
     
     // 小節数が変わった場合、パネルを追加または削除
-    while (barPanels.size() < numBars)
+    while (panels.size() < numBars)
     {
-        auto panel = new BarSettingsPanel(grid, barPanels.size());
-        barPanels.add(panel);
+        auto panel = new BarSettingsPanel(grid, panels.size());
+        panels.add(panel);
         addAndMakeVisible(panel);
     }
     
-    while (barPanels.size() > numBars)
+    while (panels.size() > numBars)
     {
-        barPanels.removeLast();
+        panels.removeLast();
     }
     
     // キャンバスのサイズを計算（各小節の幅の合計）
     int totalWidth = grid->tickToX(grid->getTotalTicks());
     
     // 各小節パネルの位置とサイズを更新
-    for (int i = 0; i < barPanels.size(); ++i)
+    for (int i = 0; i < panels.size(); ++i)
     {
         // 小節の位置と幅を計算
         int barStartTick = grid->getTickPositionForBar(i);
@@ -136,7 +131,7 @@ void BarSettingsComponent::BarSettingsCanvas::updateSize()
         int barWidth = endX - startX;
         
         // パネルの位置設定
-        barPanels[i]->setBounds(startX, 0, barWidth, getHeight());
+        panels[i]->setBounds(startX, 0, barWidth, getHeight());
     }
     
     // キャンバスのサイズを更新
@@ -203,23 +198,52 @@ BarSettingsComponent::BarSettingsCanvas::BarSettingsPanel::BarSettingsPanel(Sequ
 
 void BarSettingsComponent::BarSettingsCanvas::BarSettingsPanel::paint(juce::Graphics& g)
 {
-    // パネルの背景
-    auto bounds = getLocalBounds();
-    g.setColour(juce::Colours::darkgrey.withAlpha(0.3f));
-    g.fillRect(bounds);
+    // 背景
+    g.fillAll(juce::Colours::darkgrey.darker(0.2f));
     
-    // 境界線
-    g.setColour(juce::Colours::white.withAlpha(0.5f));
-    g.drawRect(bounds, 1);
+    // ループマーカーの有無に応じて色を変更
+    if (grid->hasLoopMarker(barIndex))
+    {
+        // ループマーカーがある場合は緑色の強調表示
+        g.setColour(juce::Colour(
+            GridVisualConfig::LOOP_MARKER_COLOR_R,
+            GridVisualConfig::LOOP_MARKER_COLOR_G,
+            GridVisualConfig::LOOP_MARKER_COLOR_B
+        ).withAlpha(0.3f));
+        g.fillRect(getLocalBounds());
+        
+        // ループ回数表示が有効な場合
+        if (showLoopIteration && maxLoopIterations > 0)
+        {
+            // ループの現在の反復回数/最大反復回数を表示
+            juce::String loopText = juce::String(currentLoopIteration + 1) + "/" + juce::String(maxLoopIterations);
+            
+            // 表示位置（パネルの右上）
+            juce::Rectangle<int> loopCountBounds(getWidth() - 60, 10, 50, 25);
+            
+            // 背景を描画
+            g.setColour(juce::Colour(
+                GridVisualConfig::LOOP_MARKER_COLOR_R,
+                GridVisualConfig::LOOP_MARKER_COLOR_G,
+                GridVisualConfig::LOOP_MARKER_COLOR_B
+            ).withAlpha(0.7f));
+            g.fillRoundedRectangle(loopCountBounds.toFloat(), 4.0f);
+            
+            // テキストを描画
+            g.setColour(juce::Colours::white);
+            g.setFont(GridVisualConfig::LOOP_COUNT_FONT_SIZE);
+            g.drawText(loopText, loopCountBounds, juce::Justification::centred, false);
+        }
+    }
     
-    // 小節番号
+    // 小節番号を表示
     g.setColour(juce::Colours::white);
     g.setFont(14.0f);
-    // 日本語の代わりに英語表記を使用
-    auto titleBounds = bounds.removeFromTop(20);
-    g.drawText("Bar " + juce::String(barIndex + 1), titleBounds, juce::Justification::centred, true);
+    g.drawText("Bar " + juce::String(barIndex + 1), 10, 10, 100, 20, juce::Justification::left, false);
     
-    // ループマーカーの視覚的表示を削除（緑の四角形を表示しない）
+    // 枠線
+    g.setColour(juce::Colours::black);
+    g.drawRect(getLocalBounds());
 }
 
 void BarSettingsComponent::BarSettingsCanvas::BarSettingsPanel::resized()
@@ -370,11 +394,6 @@ TimeSignature BarSettingsComponent::BarSettingsCanvas::BarSettingsPanel::getTime
     return TimeSignature(denom, num, subdiv);
 }
 
-void BarSettingsComponent::BarSettingsCanvas::BarSettingsPanel::sliderValueChanged(juce::Slider* slider)
-{
-    // スライダーコントロールを使用しなくなったので、空の実装
-}
-
 void BarSettingsComponent::BarSettingsCanvas::BarSettingsPanel::comboBoxChanged(juce::ComboBox* comboBox)
 {
     if (isUpdating)
@@ -422,7 +441,7 @@ void BarSettingsComponent::BarSettingsCanvas::BarSettingsPanel::comboBoxChanged(
 void BarSettingsComponent::updateLoopMarkerUI(int barIndex)
 {
     // 指定された小節インデックスのパネルを取得
-    for (auto* panel : canvas.barPanels)
+    for (auto* panel : canvas->panels)
     {
         if (panel->getBarIndex() == barIndex)
         {
@@ -431,4 +450,35 @@ void BarSettingsComponent::updateLoopMarkerUI(int barIndex)
             break;
         }
     }
+}
+
+// ループ反復回数を更新
+void BarSettingsComponent::updateLoopIterationCount(int barIndex, int currentIteration, int maxIterations)
+{
+    if (canvas != nullptr)
+    {
+        canvas->updateLoopIterationCount(barIndex, currentIteration, maxIterations);
+    }
+}
+
+void BarSettingsComponent::BarSettingsCanvas::updateLoopIterationCount(int barIndex, int currentIteration, int maxIterations)
+{
+    // 該当する小節のパネルを探してループ反復回数を更新
+    for (auto* panel : panels)
+    {
+        if (panel->barIndex == barIndex)
+        {
+            panel->updateLoopIterationCount(currentIteration, maxIterations);
+            panel->repaint();
+            break;
+        }
+    }
+}
+
+void BarSettingsComponent::BarSettingsCanvas::BarSettingsPanel::updateLoopIterationCount(int currentIteration, int maxIterations)
+{
+    currentLoopIteration = currentIteration;
+    maxLoopIterations = maxIterations;
+    showLoopIteration = (maxIterations > 0);
+    repaint();
 } 

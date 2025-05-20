@@ -635,8 +635,18 @@ void SequencerGrid::startPlayback()
     // ループマーカーのループカウントをリセット
     for (auto& marker : loopMarkers)
     {
-        // ループカウントを初期値に戻す
         marker.loopCount = marker.initialLoopCount;
+        marker.currentIteration = 0;
+        
+        // BarSettingsComponentにリセットを通知
+        if (barSettingsComponent != nullptr)
+        {
+            barSettingsComponent->updateLoopIterationCount(
+                marker.barIndex, 
+                0,
+                marker.initialLoopCount
+            );
+        }
     }
 
     // ループマーカーからループイベントを事前計算
@@ -690,6 +700,22 @@ void SequencerGrid::stopPlayback()
         }
     }
     activeNotes.clear();
+    
+    // ループマーカーの反復回数表示をリセット
+    for (auto& marker : loopMarkers)
+    {
+        marker.currentIteration = 0;
+        
+        // BarSettingsComponentにリセットを通知
+        if (barSettingsComponent != nullptr)
+        {
+            barSettingsComponent->updateLoopIterationCount(
+                marker.barIndex, 
+                0,
+                marker.initialLoopCount
+            );
+        }
+    }
     
     currentPlayTick = 0;
     gridContent.repaint();
@@ -784,6 +810,17 @@ void SequencerGrid::timerCallback()
             for (auto& marker : loopMarkers)
             {
                 marker.loopCount = marker.initialLoopCount;
+                marker.currentIteration = 0;
+                
+                // BarSettingsComponentにリセットを通知
+                if (barSettingsComponent != nullptr)
+                {
+                    barSettingsComponent->updateLoopIterationCount(
+                        marker.barIndex, 
+                        0,
+                        marker.initialLoopCount
+                    );
+                }
             }
             
             // ループイベントを再計算
@@ -869,6 +906,28 @@ void SequencerGrid::processLoopEvents(int currentTick)
             {
                 // 残りループ回数を減らす
                 precalculatedLoopEvents[i].remainingLoops--;
+                
+                // 対応するループマーカーの反復回数を更新
+                for (auto& marker : loopMarkers)
+                {
+                    if (marker.tickPosition == loopEvent.targetTick)
+                    {
+                        // 反復回数をインクリメント
+                        marker.currentIteration++;
+                        
+                        // BarSettingsComponentに反復回数を通知
+                        if (barSettingsComponent != nullptr)
+                        {
+                            barSettingsComponent->updateLoopIterationCount(
+                                marker.barIndex, 
+                                marker.currentIteration, 
+                                marker.initialLoopCount
+                            );
+                        }
+                        
+                        break;
+                    }
+                }
                 
                 // 指定位置に戻る
                 currentPlayTick = loopEvent.targetTick;
@@ -1343,12 +1402,24 @@ void SequencerGrid::toggleLoopMarker(int barIndex)
     {
         // マーカーが存在する場合は削除
         loopMarkers.erase(it);
+        
+        // BarSettingsComponentに反復回数表示をクリアするよう通知
+        if (barSettingsComponent != nullptr)
+        {
+            barSettingsComponent->updateLoopIterationCount(barIndex, 0, 0);
+        }
     }
     else
     {
         // マーカーが存在しない場合は追加
         int tickPos = getTickPositionForBar(barIndex);
-        loopMarkers.push_back({barIndex, 1, 1, tickPos});
+        loopMarkers.push_back(LoopMarker(barIndex, 1, 1, tickPos));
+        
+        // BarSettingsComponentに初期状態を通知
+        if (barSettingsComponent != nullptr)
+        {
+            barSettingsComponent->updateLoopIterationCount(barIndex, 0, 1);
+        }
     }
     
     // ループイベントを再計算
@@ -1392,6 +1463,17 @@ void SequencerGrid::setLoopMarkerCount(int barIndex, int count)
     {
         it->loopCount = count;
         it->initialLoopCount = count; // 初期値も更新
+        it->currentIteration = 0; // 反復回数もリセット
+        
+        // BarSettingsComponentに反復回数を通知
+        if (barSettingsComponent != nullptr)
+        {
+            barSettingsComponent->updateLoopIterationCount(
+                barIndex, 
+                0,
+                count
+            );
+        }
         
         // ループイベントを再計算
         precalculatedLoopEvents.clear();
@@ -1409,6 +1491,16 @@ bool SequencerGrid::hasLoopMarker(int barIndex) const
 
 void SequencerGrid::clearAllLoopMarkers()
 {
+    // すべての小節のループマーカー表示をクリア
+    if (barSettingsComponent != nullptr)
+    {
+        for (const auto& marker : loopMarkers)
+        {
+            barSettingsComponent->updateLoopIterationCount(marker.barIndex, 0, 0);
+            barSettingsComponent->updateLoopMarkerUI(marker.barIndex);
+        }
+    }
+    
     loopMarkers.clear();
     gridContent.repaint();
 }
