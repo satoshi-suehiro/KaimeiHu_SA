@@ -218,7 +218,7 @@ void MainComponent::resized()
     barsSlider.setBounds(topArea2.removeFromLeft(200).withTrimmedLeft(50));
 
     // 小節設定コンポーネントとシーケンサーグリッドを配置
-    auto barSettingsHeight = 120;
+    auto barSettingsHeight = 220; // キャンバスのサイズと同じ高さに設定
     barSettings->setBounds(area.removeFromTop(barSettingsHeight));
     sequencerGrid->setBounds(area);
 }

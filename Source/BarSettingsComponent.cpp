@@ -134,8 +134,8 @@ void BarSettingsComponent::BarSettingsCanvas::updateSize()
         panels[i]->setBounds(startX, 0, barWidth, getHeight());
     }
     
-    // キャンバスのサイズを更新
-    setSize(totalWidth, 120);
+    // キャンバスのサイズを更新（3行レイアウト用に高さを調整、余白を広めに）
+    setSize(totalWidth, 220);
 }
 
 //==============================================================================
@@ -201,72 +201,80 @@ void BarSettingsComponent::BarSettingsCanvas::BarSettingsPanel::paint(juce::Grap
     // 背景
     g.fillAll(juce::Colours::darkgrey.darker(0.2f));
     
-    // ループマーカーの有無に応じて処理
-    if (grid->hasLoopMarker(barIndex))
-    {
-        // ループマーカーがある場合
-        
-        // ループ回数表示が有効な場合
-        if (showLoopIteration && maxLoopIterations > 0)
-        {
-            // ループの現在の反復回数/最大反復回数を表示
-            // 表示上の調整：現在の反復回数から1引いて表示する
-            int displayIteration = currentLoopIteration;
-            juce::String loopText = juce::String(displayIteration) + "/" + juce::String(maxLoopIterations);
-            
-            // 表示位置（パネルの右上）
-            juce::Rectangle<int> loopCountBounds(getWidth() - 60, 10, 50, 25);
-            
-            // 背景を描画
-            g.setColour(juce::Colour(
-                GridVisualConfig::LOOP_MARKER_COLOR_R,
-                GridVisualConfig::LOOP_MARKER_COLOR_G,
-                GridVisualConfig::LOOP_MARKER_COLOR_B
-            ).withAlpha(0.7f));
-            g.fillRoundedRectangle(loopCountBounds.toFloat(), 4.0f);
-            
-            // テキストを描画
-            g.setColour(juce::Colours::white);
-            g.setFont(GridVisualConfig::LOOP_COUNT_FONT_SIZE);
-            g.drawText(loopText, loopCountBounds, juce::Justification::centred, false);
-        }
-    }
+    // 行の高さを計算
+    int rowHeight = getHeight() / 3;
     
-    // 小節番号を表示
+    // 1行目に小節番号を表示
     g.setColour(juce::Colours::white);
     g.setFont(14.0f);
-    g.drawText("Bar " + juce::String(barIndex + 1), 10, 10, 100, 20, juce::Justification::left, false);
+    g.drawText("Bar " + juce::String(barIndex + 1), 10, 12, 100, rowHeight - 12, juce::Justification::left, false);
     
-    // 枠線
+    // 3行目にループ回数表示（ループマーカーがある場合のみ）
+    if (grid->hasLoopMarker(barIndex) && showLoopIteration && maxLoopIterations > 0)
+    {
+        // ループの現在の反復回数/最大反復回数を表示
+        int displayIteration = currentLoopIteration;
+        juce::String loopText = juce::String(displayIteration) + "/" + juce::String(maxLoopIterations);
+        
+        // 表示位置（3行目の右側）
+        juce::Rectangle<int> loopCountBounds(getWidth() - 60, rowHeight * 2 + 10, 50, rowHeight - 20);
+        
+        // 背景を描画
+        g.setColour(juce::Colour(
+            GridVisualConfig::LOOP_MARKER_COLOR_R,
+            GridVisualConfig::LOOP_MARKER_COLOR_G,
+            GridVisualConfig::LOOP_MARKER_COLOR_B
+        ).withAlpha(0.7f));
+        g.fillRoundedRectangle(loopCountBounds.toFloat(), 4.0f);
+        
+        // テキストを描画
+        g.setColour(juce::Colours::white);
+        g.setFont(GridVisualConfig::LOOP_COUNT_FONT_SIZE);
+        g.drawText(loopText, loopCountBounds, juce::Justification::centred, false);
+    }
+    
+    // 外枠
     g.setColour(juce::Colours::black);
     g.drawRect(getLocalBounds());
 }
 
 void BarSettingsComponent::BarSettingsCanvas::BarSettingsPanel::resized()
 {
+    // 3行レイアウトの実装
     auto area = getLocalBounds();
     
-    // タイトル部分を除外
-    area.removeFromTop(25);
+    // 各行のエリアを確保（行間を広めにとる）
+    auto firstRow = area.removeFromTop(area.getHeight() / 3);    // 1行目: タイトル（小節番号）
+    auto secondRow = area.removeFromTop(area.getHeight() / 2);   // 2行目: Beat, Note, Division
+    auto thirdRow = area;                                        // 3行目: ループカウント設定
+
+    // 行の余白を設定
+    firstRow.reduce(2, 10);
+    secondRow.reduce(2, 12);
+    thirdRow.reduce(2, 12);
     
-    // 各コントロールを均等に配置
-    int controlWidth = juce::jmin(80, area.getWidth() / 3);
+    // 各コントロールの幅を計算
+    int controlWidth = juce::jmin(70, secondRow.getWidth() / 3);
     
-    // ループマーカーがある場合はループカウントコンボボックスを表示
+    // 2行目のコントロール配置（BeatとNoteとDivision）
+    // 左詰めで配置
+    int leftMargin = 10;
+    int spacing = 15;
+    int xPos = leftMargin;
+    
+    numeratorCombo.setBounds(secondRow.getX() + xPos, secondRow.getY(), controlWidth, secondRow.getHeight() - 12);
+    xPos += controlWidth + spacing;
+    
+    denominatorCombo.setBounds(secondRow.getX() + xPos, secondRow.getY(), controlWidth, secondRow.getHeight() - 12);
+    xPos += controlWidth + spacing;
+    
+    subdivisionCombo.setBounds(secondRow.getX() + xPos, secondRow.getY(), controlWidth, secondRow.getHeight() - 12);
+    
+    // ループマーカーがある場合
     if (grid->hasLoopMarker(barIndex))
     {
-        numeratorCombo.setBounds(area.removeFromLeft(controlWidth).reduced(5, 15).withTrimmedTop(15));
-        denominatorCombo.setBounds(area.removeFromLeft(controlWidth).reduced(5, 15).withTrimmedTop(15));
-        subdivisionCombo.setBounds(area.removeFromLeft(controlWidth).reduced(5, 15).withTrimmedTop(15));
-        loopCountCombo.setBounds(area.removeFromLeft(controlWidth).reduced(5, 15).withTrimmedTop(15));
-    }
-    else
-    {
-        // ループマーカーがなければ3つのコントロールを均等に
-        controlWidth = juce::jmin(80, area.getWidth() / 3);
-        numeratorCombo.setBounds(area.removeFromLeft(controlWidth).reduced(5, 15).withTrimmedTop(15));
-        denominatorCombo.setBounds(area.removeFromLeft(controlWidth).reduced(5, 15).withTrimmedTop(15));
-        subdivisionCombo.setBounds(area.removeFromLeft(controlWidth).reduced(5, 15).withTrimmedTop(15));
+        // 3行目: ループカウント設定（左側）
+        loopCountCombo.setBounds(thirdRow.getX() + leftMargin, thirdRow.getY(), controlWidth, thirdRow.getHeight() - 12);
     }
 }
 
