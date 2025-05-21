@@ -201,16 +201,10 @@ void BarSettingsComponent::BarSettingsCanvas::BarSettingsPanel::paint(juce::Grap
     // 背景
     g.fillAll(juce::Colours::darkgrey.darker(0.2f));
     
-    // ループマーカーの有無に応じて色を変更
+    // ループマーカーの有無に応じて処理
     if (grid->hasLoopMarker(barIndex))
     {
-        // ループマーカーがある場合は緑色の強調表示
-        g.setColour(juce::Colour(
-            GridVisualConfig::LOOP_MARKER_COLOR_R,
-            GridVisualConfig::LOOP_MARKER_COLOR_G,
-            GridVisualConfig::LOOP_MARKER_COLOR_B
-        ).withAlpha(0.3f));
-        g.fillRect(getLocalBounds());
+        // ループマーカーがある場合
         
         // ループ回数表示が有効な場合
         if (showLoopIteration && maxLoopIterations > 0)
