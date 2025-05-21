@@ -5,6 +5,7 @@
 #include "SequencerGrid.h"
 #include "TimeSignature.h"
 #include "BarSettingsComponent.h"
+#include "PitchIndicator.h"
 
 class MainComponent : public juce::Component,
                      private juce::Timer
@@ -41,6 +42,8 @@ private:
 
     std::unique_ptr<SequencerGrid> sequencerGrid;
     std::unique_ptr<BarSettingsComponent> barSettings;
+    std::unique_ptr<PitchIndicator> pitchIndicator;
+    
     juce::Slider tempoSlider;
     juce::Label tempoLabel;
     juce::TextButton tempoIncButton;    // テンポを1ずつ増加させるボタン

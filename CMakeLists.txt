@@ -24,6 +24,8 @@ target_sources(KaimeiHu
         Source/KeyConfig.h
         Source/BarSettingsComponent.h
         Source/BarSettingsComponent.cpp
+        Source/PitchUtils.h
+        Source/PitchIndicator.h
 )
 
 target_compile_definitions(KaimeiHu

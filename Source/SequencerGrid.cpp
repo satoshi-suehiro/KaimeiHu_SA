@@ -1253,22 +1253,12 @@ void SequencerGrid::GridContent::paint(juce::Graphics& g)
     // オクターブ線とグリッド線
     for (int y = 0; y <= TOTAL_NOTES; ++y)
     {
-        if (y % NOTES_PER_OCTAVE == 0)
-        {
-            g.setColour(juce::Colours::white.withAlpha(GridVisualConfig::OCTAVE_LINE_ALPHA));
-            juce::Path path;
-            path.addLineSegment(juce::Line<float>(0.0f, y * GRID_CELL_SIZE, (float)getWidth(), y * GRID_CELL_SIZE),
-                              GridVisualConfig::OCTAVE_LINE_THICKNESS);
-            g.strokePath(path, juce::PathStrokeType(GridVisualConfig::OCTAVE_LINE_THICKNESS));
-        }
-        else
-        {
-            g.setColour(juce::Colours::darkgrey.withAlpha(GridVisualConfig::GRID_LINE_ALPHA));
-            juce::Path path;
-            path.addLineSegment(juce::Line<float>(0.0f, y * GRID_CELL_SIZE, (float)getWidth(), y * GRID_CELL_SIZE),
-                              GridVisualConfig::GRID_LINE_THICKNESS);
-            g.strokePath(path, juce::PathStrokeType(GridVisualConfig::GRID_LINE_THICKNESS));
-        }
+        // オクターブ線は通常のグリッド線と同じ扱いに変更
+        g.setColour(juce::Colours::darkgrey.withAlpha(GridVisualConfig::GRID_LINE_ALPHA));
+        juce::Path path;
+        path.addLineSegment(juce::Line<float>(0.0f, y * GRID_CELL_SIZE, (float)getWidth(), y * GRID_CELL_SIZE),
+                          GridVisualConfig::GRID_LINE_THICKNESS);
+        g.strokePath(path, juce::PathStrokeType(GridVisualConfig::GRID_LINE_THICKNESS));
     }
 
     // ノート描画（新しいノート管理方式）

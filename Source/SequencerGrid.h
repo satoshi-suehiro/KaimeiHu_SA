@@ -10,6 +10,11 @@ class SequencerGrid : public juce::Component,
                      public juce::KeyListener
 {
 public:
+    // 定数
+    static constexpr int GRID_CELL_SIZE = 20;
+    static constexpr int NOTES_PER_OCTAVE = 12;
+    static constexpr int TOTAL_NOTES = 128;
+
     // 新しいノート構造体（単一のノートを表現）
     struct Note {
         int pitch;            // ノートの高さ（MIDI番号）
@@ -120,6 +125,7 @@ public:
     // tick位置と座標変換
     int tickToX(int tick) const;
     int xToTick(int x) const;
+    int yToNote(int y) const;
     
     // 小節のtick位置を取得
     int getTickPositionForBar(int barIndex) const;
@@ -132,11 +138,6 @@ public:
     float getPixelsPerTick() const { return pixelsPerTick; }
 
 private:
-    // 定数
-    static constexpr int GRID_CELL_SIZE = 20;
-    static constexpr int NOTES_PER_OCTAVE = 12;
-    static constexpr int TOTAL_NOTES = 128;
-
     // アクティブなノートの情報（再生中）
     struct ActiveNote {
         int startTick;
@@ -248,45 +249,51 @@ private:
     bool isDragging = false;
     bool isDragMoved = false;        // ドラッグ中に位置が変わったかどうか
     bool isDeleteOperation = false;  // 削除操作を行っているかどうか
-    int dragStartTick = -1;
-    int dragStartNote = -1;
-    int dragEndTick = -1;
-    int dragEndNote = -1;
+    bool isSelectionDrag = false;    // 選択操作を行っているかどうか
+    juce::Point<int> dragStartPos;   // ドラッグ開始位置
+    juce::Point<int> dragEndPos;     // ドラッグ終了位置
+    int dragStartTick = 0;           // ドラッグ開始tick
+    int dragEndTick = 0;             // ドラッグ終了tick
+    int dragStartNote = 0;           // ドラッグ開始ノート
+    int dragEndNote = 0;             // ドラッグ終了ノート
+    int editingNotePitch = -1;       // 編集中のノートのピッチ
     int clickedNoteIndex = -1;       // クリックされたノートのインデックス
-    bool isSelectionDrag = false;
-    int editingNotePitch = -1;       // 現在編集中のノートのピッチ
-    NotePreview currentPreview = { 0, 0, 0, false };  // プレビュー情報
     
-    // UI部品
+    // ビューポート関連
     juce::Viewport viewport;
     GridContent gridContent;
-    BarSettingsComponent* barSettingsComponent = nullptr; // 追加: BarSettingsComponentへの参照
-
-    // プライベートメソッド
-    void updateGridSize();
-    int yToNote(int y) const;
-    void updateTimerInterval();
     
-    // ノート操作メソッド（新しい方式）
+    // ドラッグプレビュー用
+    NotePreview currentPreview = { 0, 0, 0, false };
+    
+    // UIコンポーネント間通信用
+    BarSettingsComponent* barSettingsComponent = nullptr;
+
+    // ユーティリティメソッド
+    void updateGridSize();
+    void updateTimerInterval();
+    void updateMsPerTick();
+    
+    // ノート操作関連
     void createOrUpdateNote(int pitch, int startTick, int endTick);
     void createContinuousNotes(int pitch, int startTick, int endTick);
     void selectNotesInRange(int startTick, int startNote, int endTick, int endNote);
     void clearSelectedNotes();
+    
+    // グリッド線位置関連
     void calculateGridLinePositions();    // グリッド線の位置を計算
     int findNearestGridPosition(int tick, bool preferNext = false) const;  // 最寄りのグリッド位置を探す
     int findLeftGridPosition(int tick) const;     // 左側の最も近いグリッド位置を探す
     int findRightGridPosition(int tick) const;    // 右側の最も近いグリッド位置を探す
     void adjustNotesToTotalTicks();       // ノートの長さをtotalTicksに合わせて調整
     
-    // 小節関連ヘルパーメソッド
+    // 小節関連
     static int getBarFromTick(int tick, const std::vector<TimeSignature>& timeSignatures);
     int getTickInBar(int tick) const;
     
-    // 再生/イベント関連
+    // イベント処理関連
     void precalculateEvents();  // イベントの事前計算
     int findNextLoopMarkerTick(int currentTick) const;  // 次のループマーカーを探す
     void processLoopEvents(int currentTick);  // ループイベントを処理
     void precalculateLoopEvents();  // ループイベントを事前計算
-    
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SequencerGrid)
 };

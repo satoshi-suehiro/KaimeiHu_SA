@@ -7,6 +7,10 @@ MainComponent::MainComponent()
     sequencerGrid->setWantsKeyboardFocus(true);
     sequencerGrid->grabKeyboardFocus();
 
+    // ピッチインジケーターを初期化
+    pitchIndicator = std::make_unique<PitchIndicator>(sequencerGrid.get());
+    addAndMakeVisible(pitchIndicator.get());
+
     // 小節設定コンポーネントを初期化
     barSettings = std::make_unique<BarSettingsComponent>(sequencerGrid.get());
     addAndMakeVisible(barSettings.get());
@@ -362,5 +366,13 @@ void MainComponent::resized()
     // 小節設定コンポーネントとシーケンサーグリッドを配置
     auto barSettingsHeight = 180; // 高さを少し小さくして上部に配置
     barSettings->setBounds(area.removeFromTop(barSettingsHeight));
+    
+    // ピッチインジケーターの幅を設定
+    int pitchIndicatorWidth = 60;
+    
+    // ピッチインジケーターを左側に配置
+    pitchIndicator->setBounds(area.removeFromLeft(pitchIndicatorWidth));
+    
+    // シーケンサーグリッドを残りのスペースに配置
     sequencerGrid->setBounds(area);
 }
