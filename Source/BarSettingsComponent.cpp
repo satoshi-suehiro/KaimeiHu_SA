@@ -134,8 +134,8 @@ void BarSettingsComponent::BarSettingsCanvas::updateSize()
         panels[i]->setBounds(startX, 0, barWidth, getHeight());
     }
     
-    // キャンバスのサイズを更新（3行レイアウト用に高さを調整、余白を広めに）
-    setSize(totalWidth, 220);
+    // キャンバスのサイズを更新（小さくして余白を調整）
+    setSize(totalWidth, 180);
 }
 
 //==============================================================================
@@ -193,6 +193,7 @@ BarSettingsComponent::BarSettingsCanvas::BarSettingsPanel::BarSettingsPanel(Sequ
     addChildComponent(loopCountLabel); // 最初は非表示
     
     // 「Apply to All」ボタンの設定
+    applyToAllButton.setLookAndFeel(&smallButtonLookAndFeel); // カスタムLookAndFeelを適用
     applyToAllButton.setButtonText("Apply to All");
     applyToAllButton.setColour(juce::TextButton::buttonColourId, juce::Colours::green.darker(0.2f));
     applyToAllButton.setColour(juce::TextButton::textColourOffId, juce::Colours::white);
@@ -212,10 +213,10 @@ void BarSettingsComponent::BarSettingsCanvas::BarSettingsPanel::paint(juce::Grap
     // 行の高さを計算
     int rowHeight = getHeight() / 3;
     
-    // 1行目に小節番号を表示
+    // 1行目に小節番号を表示 - より上部に配置
     g.setColour(juce::Colours::white);
     g.setFont(14.0f);
-    g.drawText("Bar " + juce::String(barIndex + 1), 10, 12, 100, rowHeight - 12, juce::Justification::left, false);
+    g.drawText("Bar " + juce::String(barIndex + 1), 10, 5, 100, rowHeight - 5, juce::Justification::left, false);
     
     // 3行目にループ回数表示（ループマーカーがある場合のみ）
     if (grid->hasLoopMarker(barIndex) && maxLoopIterations > 0)
@@ -275,11 +276,11 @@ void BarSettingsComponent::BarSettingsCanvas::BarSettingsPanel::resized()
     
     subdivisionCombo.setBounds(secondRow.getX() + xPos, secondRow.getY(), controlWidth, secondRow.getHeight() - 12);
     
-    // 1行目に「Apply to All」ボタンを配置（小節番号の右側）- サイズを小さく
-    int applyButtonWidth = 80;
+    // 1行目に「Apply to All」ボタンを配置（小節番号の右側）- ボタンサイズをより小さく
+    int applyButtonWidth = 80; // 適切な幅に調整
     int titleLabelWidth = 100;
-    applyToAllButton.setBounds(firstRow.getX() + titleLabelWidth + spacing, firstRow.getY(), 
-                              applyButtonWidth, firstRow.getHeight() - 12);
+    applyToAllButton.setBounds(firstRow.getX() + titleLabelWidth + spacing, firstRow.getY() + 2, 
+                              applyButtonWidth, firstRow.getHeight() - 16);
     
     // ループマーカーがある場合
     if (grid->hasLoopMarker(barIndex))
@@ -526,4 +527,10 @@ void BarSettingsComponent::BarSettingsCanvas::BarSettingsPanel::updateLoopIterat
     maxLoopIterations = maxIterations;
     showLoopIteration = (maxIterations > 0);
     repaint();
+}
+
+// デストラクタでLookAndFeelを解除
+BarSettingsComponent::BarSettingsCanvas::BarSettingsPanel::~BarSettingsPanel()
+{
+    applyToAllButton.setLookAndFeel(nullptr);
 } 

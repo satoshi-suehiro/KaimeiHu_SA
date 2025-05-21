@@ -23,6 +23,17 @@ MainComponent::MainComponent()
     tempoLabel.attachToComponent(&tempoSlider, true);
     addAndMakeVisible(tempoLabel);
 
+    // テンポ増減ボタンの設定
+    tempoIncButton.setButtonText("+");
+    tempoIncButton.setColour(juce::TextButton::buttonColourId, juce::Colours::lightblue);
+    tempoIncButton.setColour(juce::TextButton::textColourOffId, juce::Colours::black);
+    addAndMakeVisible(tempoIncButton);
+    
+    tempoDecButton.setButtonText("-");
+    tempoDecButton.setColour(juce::TextButton::buttonColourId, juce::Colours::lightblue);
+    tempoDecButton.setColour(juce::TextButton::textColourOffId, juce::Colours::black);
+    addAndMakeVisible(tempoDecButton);
+
     // 小節スライダーの設定
     barsSlider.setRange(1, 16, 1);
     barsSlider.setValue(4, juce::dontSendNotification);
@@ -32,6 +43,17 @@ MainComponent::MainComponent()
     barsLabel.setText("Bars", juce::dontSendNotification);
     barsLabel.attachToComponent(&barsSlider, true);
     addAndMakeVisible(barsLabel);
+    
+    // 小節数増減ボタンの設定
+    barsIncButton.setButtonText("+");
+    barsIncButton.setColour(juce::TextButton::buttonColourId, juce::Colours::lightblue);
+    barsIncButton.setColour(juce::TextButton::textColourOffId, juce::Colours::black);
+    addAndMakeVisible(barsIncButton);
+    
+    barsDecButton.setButtonText("-");
+    barsDecButton.setColour(juce::TextButton::buttonColourId, juce::Colours::lightblue);
+    barsDecButton.setColour(juce::TextButton::textColourOffId, juce::Colours::black);
+    addAndMakeVisible(barsDecButton);
     
     // ズームスライダーの設定
     zoomSlider.setRange(0.1, 5.0, 0.1);
@@ -108,6 +130,19 @@ MainComponent::MainComponent()
         tempo = tempoSlider.getValue();
         sequencerGrid->setTempo(tempo);
     };
+    
+    // テンポ増減ボタンのイベントハンドラ
+    tempoIncButton.onClick = [this]
+    {
+        double newTempo = tempoSlider.getValue() + 1.0;
+        tempoSlider.setValue(newTempo, juce::sendNotificationAsync);
+    };
+    
+    tempoDecButton.onClick = [this]
+    {
+        double newTempo = tempoSlider.getValue() - 1.0;
+        tempoSlider.setValue(newTempo, juce::sendNotificationAsync);
+    };
 
     barsSlider.onValueChange = [this]
     {
@@ -132,6 +167,19 @@ MainComponent::MainComponent()
         }
         
         updateBarSettings();
+    };
+    
+    // 小節数増減ボタンのイベントハンドラ
+    barsIncButton.onClick = [this]
+    {
+        int newBarsValue = static_cast<int>(barsSlider.getValue()) + 1;
+        barsSlider.setValue(newBarsValue, juce::sendNotificationAsync);
+    };
+    
+    barsDecButton.onClick = [this]
+    {
+        int newBarsValue = static_cast<int>(barsSlider.getValue()) - 1;
+        barsSlider.setValue(newBarsValue, juce::sendNotificationAsync);
     };
     
     // ズームコントロールのイベントハンドラ
@@ -279,28 +327,40 @@ void MainComponent::resized()
     // auto topArea3 = area.removeFromTop(30); // 削除: 不要になったエリア
 
     // 1行目: テンポスライダー、再生ボタン、自動リスタートボタン、ループマーカークリアボタン、MIDIデバイス
-    tempoSlider.setBounds(topArea.removeFromLeft(200).withTrimmedLeft(50));
+    auto tempoArea = topArea.removeFromLeft(200);
+    tempoSlider.setBounds(tempoArea.withTrimmedLeft(50));
+    
+    // テンポ増減ボタンをスライダーの右側に配置
+    auto tempoButtonArea = topArea.removeFromLeft(80);
+    tempoDecButton.setBounds(tempoButtonArea.removeFromLeft(30).reduced(5));
+    tempoIncButton.setBounds(tempoButtonArea.removeFromLeft(30).reduced(5));
+    
     playButton.setBounds(topArea.removeFromLeft(100).reduced(5));
     autoRestartButton.setBounds(topArea.removeFromLeft(100).reduced(5));
     clearLoopMarkersButton.setBounds(topArea.removeFromLeft(150).reduced(5));
     midiDeviceBox.setBounds(topArea.removeFromLeft(200).reduced(5));
     
     // 2行目: 小節スライダーとズームコントロール
-    auto barsArea = topArea2.removeFromLeft(200).withTrimmedLeft(50);
-    barsSlider.setBounds(barsArea);
+    auto barsArea = topArea2.removeFromLeft(200);
+    barsSlider.setBounds(barsArea.withTrimmedLeft(50));
+    
+    // 小節数増減ボタンをスライダーの右側に配置
+    auto barsButtonArea = topArea2.removeFromLeft(80);
+    barsDecButton.setBounds(barsButtonArea.removeFromLeft(30).reduced(5));
+    barsIncButton.setBounds(barsButtonArea.removeFromLeft(30).reduced(5));
     
     // ズームコントロールを2行目に配置（小節スライダーの右側）
-    auto zoomArea = topArea2.removeFromLeft(300); // 幅を広げる
+    auto zoomArea = topArea2.removeFromLeft(250); // ズーム領域の幅をさらに広げる
     zoomLabel.setBounds(zoomArea.removeFromLeft(50));
     zoomSlider.setBounds(zoomArea.removeFromLeft(120));
-
-    // 十分なスペースを確保して、両方のボタンが確実に表示されるようにする
-    auto buttonArea = zoomArea.removeFromLeft(100);
-    zoomOutButton.setBounds(buttonArea.removeFromLeft(40).reduced(5));
-    zoomInButton.setBounds(buttonArea.removeFromLeft(40).reduced(5));
+    
+    // ズームボタンが確実に表示されるようにする
+    auto zoomButtonArea = zoomArea.removeFromLeft(80);
+    zoomOutButton.setBounds(zoomButtonArea.removeFromLeft(30).reduced(5));
+    zoomInButton.setBounds(zoomButtonArea.removeFromLeft(30).reduced(5));
 
     // 小節設定コンポーネントとシーケンサーグリッドを配置
-    auto barSettingsHeight = 220; // キャンバスのサイズと同じ高さに設定
+    auto barSettingsHeight = 180; // 高さを少し小さくして上部に配置
     barSettings->setBounds(area.removeFromTop(barSettingsHeight));
     sequencerGrid->setBounds(area);
 }

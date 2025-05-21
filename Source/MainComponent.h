@@ -43,6 +43,8 @@ private:
     std::unique_ptr<BarSettingsComponent> barSettings;
     juce::Slider tempoSlider;
     juce::Label tempoLabel;
+    juce::TextButton tempoIncButton;    // テンポを1ずつ増加させるボタン
+    juce::TextButton tempoDecButton;    // テンポを1ずつ減少させるボタン
     juce::TextButton playButton;
     juce::TextButton autoRestartButton;  // 曲の最後で自動的に最初から再生するボタン
     juce::TextButton clearLoopMarkersButton;  // ループマーカーをクリアするボタン
@@ -53,6 +55,8 @@ private:
     // 小節数コントロール
     juce::Label barsLabel;
     juce::Slider barsSlider;
+    juce::TextButton barsIncButton;     // 小節数を1ずつ増加させるボタン
+    juce::TextButton barsDecButton;     // 小節数を1ずつ減少させるボタン
     
     // ズームコントロール
     juce::Slider zoomSlider;

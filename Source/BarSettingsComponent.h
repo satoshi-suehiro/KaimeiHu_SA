@@ -5,6 +5,21 @@
 
 class SequencerGrid;
 
+// カスタムLookAndFeel - ボタン用に小さいフォントを提供
+class SmallButtonLookAndFeel : public juce::LookAndFeel_V4
+{
+public:
+    SmallButtonLookAndFeel()
+    {
+        setDefaultSansSerifTypefaceName("Arial");
+    }
+    
+    juce::Font getTextButtonFont(juce::TextButton&, int buttonHeight) override
+    {
+        return juce::Font(juce::jmin(12.0f, static_cast<float>(buttonHeight) * 0.6f));
+    }
+};
+
 // Bar settings component for time signature and loop settings
 class BarSettingsComponent : public juce::Component,
                             public juce::ComboBox::Listener
@@ -45,7 +60,7 @@ public:
         {
         public:
             BarSettingsPanel(SequencerGrid* grid, int barIndex);
-            ~BarSettingsPanel() override = default;
+            ~BarSettingsPanel() override;
 
             void paint(juce::Graphics& g) override;
             void resized() override;
@@ -78,6 +93,7 @@ public:
             
             // 「Apply to All」ボタン - 後続の小節に設定を適用
             juce::TextButton applyToAllButton;
+            SmallButtonLookAndFeel smallButtonLookAndFeel; // 小さいフォント用LookAndFeel
             
             // Loop iteration display variables
             int currentLoopIteration = 0;
