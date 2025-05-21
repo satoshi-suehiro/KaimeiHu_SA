@@ -111,7 +111,26 @@ MainComponent::MainComponent()
 
     barsSlider.onValueChange = [this]
     {
-        sequencerGrid->setNumBars((int)barsSlider.getValue());
+        int newNumBars = static_cast<int>(barsSlider.getValue());
+        int oldNumBars = sequencerGrid->getNumBars();
+        
+        // 小節数を変更する前に、最後の小節の設定を保存（追加用）
+        TimeSignature lastBarSettings;
+        if (newNumBars > oldNumBars && oldNumBars > 0) {
+            // 増加する場合、最後の小節の設定を取得
+            lastBarSettings = sequencerGrid->getTimeSignature(oldNumBars - 1);
+        }
+        
+        // 小節数を変更
+        sequencerGrid->setNumBars(newNumBars);
+        
+        // 増加した小節に最後の小節と同じ設定を適用
+        if (newNumBars > oldNumBars) {
+            for (int i = oldNumBars; i < newNumBars; ++i) {
+                sequencerGrid->setTimeSignature(i, lastBarSettings);
+            }
+        }
+        
         updateBarSettings();
     };
     

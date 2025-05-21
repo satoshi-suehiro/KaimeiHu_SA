@@ -725,8 +725,27 @@ void SequencerGrid::setNumBars(int newNumBars)
 {
     if (newNumBars != numBars)
     {
+        int oldNumBars = numBars;
         numBars = newNumBars;
-        timeSignatures.resize(numBars, TimeSignature());
+        
+        // 小節数が減少した場合、減った分の小節データを削除
+        if (newNumBars < oldNumBars) {
+            // 小節の設定情報を削除（完全に破棄）
+            timeSignatures.resize(newNumBars);
+            
+            // ループマーカーも削除
+            for (int i = loopMarkers.size() - 1; i >= 0; --i) {
+                if (loopMarkers[i].barIndex >= newNumBars) {
+                    loopMarkers.erase(loopMarkers.begin() + i);
+                }
+            }
+        }
+        else {
+            // 小節が増えた場合は新しい小節にデフォルト設定を追加
+            // このデフォルト設定は後でMainComponentから上書きされる
+            timeSignatures.resize(newNumBars, TimeSignature());
+        }
+        
         totalTicks = getTotalTicks();
 
         // ノートの範囲を調整
