@@ -40,17 +40,20 @@ MainComponent::MainComponent()
     zoomSlider.setDoubleClickReturnValue(true, 0.5); // ダブルクリックでデフォルト値に戻る
     addAndMakeVisible(zoomSlider);
     
+    // ズームラベルの設定（アタッチしない）
     zoomLabel.setText("Zoom", juce::dontSendNotification);
-    zoomLabel.attachToComponent(&zoomSlider, true);
+    // zoomLabel.attachToComponent(&zoomSlider, true); // アタッチを削除
     addAndMakeVisible(zoomLabel);
     
     // ズームボタンの設定
     zoomInButton.setButtonText("+");
-    zoomInButton.setColour(juce::TextButton::buttonColourId, juce::Colours::lightgrey);
+    zoomInButton.setColour(juce::TextButton::buttonColourId, juce::Colours::lightblue);
+    zoomInButton.setColour(juce::TextButton::textColourOffId, juce::Colours::black);
     addAndMakeVisible(zoomInButton);
     
     zoomOutButton.setButtonText("-");
-    zoomOutButton.setColour(juce::TextButton::buttonColourId, juce::Colours::lightgrey);
+    zoomOutButton.setColour(juce::TextButton::buttonColourId, juce::Colours::lightblue);
+    zoomOutButton.setColour(juce::TextButton::textColourOffId, juce::Colours::black);
     addAndMakeVisible(zoomOutButton);
 
     playButton.setButtonText("Play");
@@ -254,21 +257,28 @@ void MainComponent::resized()
     auto area = getLocalBounds();
     auto topArea = area.removeFromTop(30);
     auto topArea2 = area.removeFromTop(30);
-    auto topArea3 = area.removeFromTop(30); // 追加: ズームコントロール用
+    // auto topArea3 = area.removeFromTop(30); // 削除: 不要になったエリア
 
+    // 1行目: テンポスライダー、再生ボタン、自動リスタートボタン、ループマーカークリアボタン、MIDIデバイス
     tempoSlider.setBounds(topArea.removeFromLeft(200).withTrimmedLeft(50));
     playButton.setBounds(topArea.removeFromLeft(100).reduced(5));
     autoRestartButton.setBounds(topArea.removeFromLeft(100).reduced(5));
     clearLoopMarkersButton.setBounds(topArea.removeFromLeft(150).reduced(5));
     midiDeviceBox.setBounds(topArea.removeFromLeft(200).reduced(5));
     
-    barsSlider.setBounds(topArea2.removeFromLeft(200).withTrimmedLeft(50));
+    // 2行目: 小節スライダーとズームコントロール
+    auto barsArea = topArea2.removeFromLeft(200).withTrimmedLeft(50);
+    barsSlider.setBounds(barsArea);
     
-    // ズームコントロールのレイアウト
-    auto zoomArea = topArea3.removeFromLeft(240).withTrimmedLeft(50);
-    zoomSlider.setBounds(zoomArea.removeFromLeft(150));
-    zoomOutButton.setBounds(zoomArea.removeFromLeft(30).reduced(5));
-    zoomInButton.setBounds(zoomArea.removeFromLeft(30).reduced(5));
+    // ズームコントロールを2行目に配置（小節スライダーの右側）
+    auto zoomArea = topArea2.removeFromLeft(300); // 幅を広げる
+    zoomLabel.setBounds(zoomArea.removeFromLeft(50));
+    zoomSlider.setBounds(zoomArea.removeFromLeft(120));
+
+    // 十分なスペースを確保して、両方のボタンが確実に表示されるようにする
+    auto buttonArea = zoomArea.removeFromLeft(100);
+    zoomOutButton.setBounds(buttonArea.removeFromLeft(40).reduced(5));
+    zoomInButton.setBounds(buttonArea.removeFromLeft(40).reduced(5));
 
     // 小節設定コンポーネントとシーケンサーグリッドを配置
     auto barSettingsHeight = 220; // キャンバスのサイズと同じ高さに設定
