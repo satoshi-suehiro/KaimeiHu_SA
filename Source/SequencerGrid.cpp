@@ -8,7 +8,7 @@ SequencerGrid::SequencerGrid(int bars)
       gridContent(notes, currentPlayTick, isPlaying, timeSignatures,
                  gridLinePositions, useCustomPlayPosition, customPlayTick,
                  precalculatedBarEvents, currentBarIndex,
-                 displayPlayTick, currentLoopIteration, loopMarkers, currentPreview)
+                 displayPlayTick, currentLoopIteration, loopMarkers, currentPreview, pixelsPerTick)
 {
     // デフォルトの拍子を4/4拍子、4小節に設定
     timeSignatures.resize(bars, TimeSignature());
@@ -739,7 +739,6 @@ void SequencerGrid::setNumBars(int newNumBars)
 void SequencerGrid::updateGridSize()
 {
     // グリッドの幅を計算（小節ごとの異なる拍子を考慮）
-    const float pixelsPerTick = 0.5f;  // この値は適宜調整可能
     int totalWidth = 0;
     
     // 各小節のピクセル幅を計算して合計
@@ -969,7 +968,6 @@ void SequencerGrid::processLoopEvents(int currentTick)
 
 int SequencerGrid::xToTick(int x) const
 {
-    const float pixelsPerTick = 0.5f;
     int px = 0;
     int tick = 0;
     
@@ -1098,7 +1096,6 @@ int SequencerGrid::getTickInBar(int tick) const
 
 int SequencerGrid::tickToX(int tick) const
 {
-    const float pixelsPerTick = 0.5f; // 1tickあたりのピクセル数（基準値）
     int x = 0;
     int currentTick = 0;
     
@@ -1150,7 +1147,7 @@ void SequencerGrid::GridContent::paint(juce::Graphics& g)
     }
 
     // グリッド描画に使用する定数
-    const float pixelsPerTick = 0.5f;
+    // const float pixelsPerTick = 0.5f; - 削除して変数を使う
     
     // 全小節のグリッドを描画
     int currentTick = 0;
@@ -1174,35 +1171,44 @@ void SequencerGrid::GridContent::paint(juce::Graphics& g)
             g.strokePath(path, juce::PathStrokeType(GridVisualConfig::BAR_LINE_THICKNESS));
             
             // 小節番号を特定（小節位置からループマーカー参照用）
-            int barIndex = 0;
-            int accumulatedTicks = 0;
+            int barIndex = -1;
+            
+            // 各小節の開始位置と現在のtickPos位置を比較して、正確な小節インデックスを特定する
+            int barStartTick = 0;
             for (int b = 0; b < timeSignatures.size(); ++b) {
-                accumulatedTicks += timeSignatures[b].getTotalTicks();
-                if (accumulatedTicks > tickPos) {
+                int nextBarStartTick = barStartTick + timeSignatures[b].getTotalTicks();
+                // 許容誤差を持って比較（浮動小数点の丸め誤差対策）
+                const float epsilon = 0.5f;
+                if (std::abs(tickPos - barStartTick) < epsilon) {
                     barIndex = b;
                     break;
                 }
+                barStartTick = nextBarStartTick;
             }
             
-            // ループマーカーの描画
-            auto it = std::find_if(loopMarkers.begin(), loopMarkers.end(),
-                                 [barIndex](const LoopMarker& marker) {
-                                     return marker.barIndex == barIndex;
-                                 });
-            
-            if (it != loopMarkers.end())
+            // 有効な小節インデックスが見つかった場合のみループマーカーを処理
+            if (barIndex >= 0 && barIndex < timeSignatures.size())
             {
-                // ループマーカーがある小節線を強調表示
-                g.setColour(juce::Colour(
-                    GridVisualConfig::LOOP_MARKER_COLOR_R,
-                    GridVisualConfig::LOOP_MARKER_COLOR_G,
-                    GridVisualConfig::LOOP_MARKER_COLOR_B,
-                    GridVisualConfig::LOOP_MARKER_ALPHA
-                ));
-                juce::Path markerPath;
-                markerPath.addLineSegment(juce::Line<float>(xPos, 0.0f, xPos, (float)(TOTAL_NOTES * GRID_CELL_SIZE)), 
-                                        GridVisualConfig::LOOP_MARKER_THICKNESS);
-                g.strokePath(markerPath, juce::PathStrokeType(GridVisualConfig::LOOP_MARKER_THICKNESS));
+                // ループマーカーの描画
+                auto it = std::find_if(loopMarkers.begin(), loopMarkers.end(),
+                                     [barIndex](const LoopMarker& marker) {
+                                         return marker.barIndex == barIndex;
+                                     });
+                
+                if (it != loopMarkers.end())
+                {
+                    // ループマーカーがある小節線を強調表示
+                    g.setColour(juce::Colour(
+                        GridVisualConfig::LOOP_MARKER_COLOR_R,
+                        GridVisualConfig::LOOP_MARKER_COLOR_G,
+                        GridVisualConfig::LOOP_MARKER_COLOR_B,
+                        GridVisualConfig::LOOP_MARKER_ALPHA
+                    ));
+                    juce::Path markerPath;
+                    markerPath.addLineSegment(juce::Line<float>(xPos, 0.0f, xPos, (float)(TOTAL_NOTES * GRID_CELL_SIZE)), 
+                                            GridVisualConfig::LOOP_MARKER_THICKNESS);
+                    g.strokePath(markerPath, juce::PathStrokeType(GridVisualConfig::LOOP_MARKER_THICKNESS));
+                }
             }
         }
         else if (lineType == GridLineType::Beat)
@@ -1627,4 +1633,36 @@ int SequencerGrid::findRightGridPosition(int tick) const
         return it->tick;
     
     return gridLinePositions.back().tick;
+}
+
+void SequencerGrid::setPixelsPerTick(float newValue)
+{
+    // 値の範囲を0.1から5.0に制限
+    newValue = juce::jlimit(0.1f, 5.0f, newValue);
+    
+    if (pixelsPerTick != newValue)
+    {
+        // スクロール位置を記憶
+        juce::Point<int> currentViewPos = viewport.getViewPosition();
+        float centreTick = xToTick(currentViewPos.x + viewport.getWidth() / 2);
+        
+        // pixelsPerTickを更新
+        pixelsPerTick = newValue;
+        
+        // グリッドサイズ更新
+        updateGridSize();
+        
+        // グリッド描画更新
+        gridContent.repaint();
+        
+        // スクロール位置を中心基準で再計算
+        int newX = tickToX(centreTick) - viewport.getWidth() / 2;
+        viewport.setViewPosition(newX, currentViewPos.y);
+        
+        // BarSettingsComponentのサイズも更新
+        if (barSettingsComponent != nullptr)
+        {
+            barSettingsComponent->syncViewportPosition(newX, currentViewPos.y);
+        }
+    }
 }

@@ -32,6 +32,26 @@ MainComponent::MainComponent()
     barsLabel.setText("Bars", juce::dontSendNotification);
     barsLabel.attachToComponent(&barsSlider, true);
     addAndMakeVisible(barsLabel);
+    
+    // ズームスライダーの設定
+    zoomSlider.setRange(0.1, 5.0, 0.1);
+    zoomSlider.setValue(sequencerGrid->getPixelsPerTick(), juce::dontSendNotification);
+    zoomSlider.setTextBoxStyle(juce::Slider::TextBoxRight, false, 50, 20);
+    zoomSlider.setDoubleClickReturnValue(true, 0.5); // ダブルクリックでデフォルト値に戻る
+    addAndMakeVisible(zoomSlider);
+    
+    zoomLabel.setText("Zoom", juce::dontSendNotification);
+    zoomLabel.attachToComponent(&zoomSlider, true);
+    addAndMakeVisible(zoomLabel);
+    
+    // ズームボタンの設定
+    zoomInButton.setButtonText("+");
+    zoomInButton.setColour(juce::TextButton::buttonColourId, juce::Colours::lightgrey);
+    addAndMakeVisible(zoomInButton);
+    
+    zoomOutButton.setButtonText("-");
+    zoomOutButton.setColour(juce::TextButton::buttonColourId, juce::Colours::lightgrey);
+    addAndMakeVisible(zoomOutButton);
 
     playButton.setButtonText("Play");
     playButton.setToggleState(false, juce::dontSendNotification);
@@ -90,6 +110,24 @@ MainComponent::MainComponent()
     {
         sequencerGrid->setNumBars((int)barsSlider.getValue());
         updateBarSettings();
+    };
+    
+    // ズームコントロールのイベントハンドラ
+    zoomSlider.onValueChange = [this]
+    {
+        updateZoom();
+    };
+    
+    zoomInButton.onClick = [this]
+    {
+        float newZoom = zoomSlider.getValue() + 0.1f;
+        zoomSlider.setValue(newZoom, juce::sendNotificationAsync);
+    };
+    
+    zoomOutButton.onClick = [this]
+    {
+        float newZoom = zoomSlider.getValue() - 0.1f;
+        zoomSlider.setValue(newZoom, juce::sendNotificationAsync);
     };
 
     playButton.onClick = [this]
@@ -183,6 +221,13 @@ void MainComponent::updateBarSettings()
     barSettings->repaint();
 }
 
+void MainComponent::updateZoom()
+{
+    // スライダーの値からpixelsPerTickを設定
+    float newZoom = static_cast<float>(zoomSlider.getValue());
+    sequencerGrid->setPixelsPerTick(newZoom);
+}
+
 void MainComponent::updateMidiOutput()
 {
     auto selectedDevice = midiDeviceBox.getSelectedItemIndex();
@@ -209,13 +254,21 @@ void MainComponent::resized()
     auto area = getLocalBounds();
     auto topArea = area.removeFromTop(30);
     auto topArea2 = area.removeFromTop(30);
+    auto topArea3 = area.removeFromTop(30); // 追加: ズームコントロール用
 
     tempoSlider.setBounds(topArea.removeFromLeft(200).withTrimmedLeft(50));
     playButton.setBounds(topArea.removeFromLeft(100).reduced(5));
     autoRestartButton.setBounds(topArea.removeFromLeft(100).reduced(5));
     clearLoopMarkersButton.setBounds(topArea.removeFromLeft(150).reduced(5));
     midiDeviceBox.setBounds(topArea.removeFromLeft(200).reduced(5));
+    
     barsSlider.setBounds(topArea2.removeFromLeft(200).withTrimmedLeft(50));
+    
+    // ズームコントロールのレイアウト
+    auto zoomArea = topArea3.removeFromLeft(240).withTrimmedLeft(50);
+    zoomSlider.setBounds(zoomArea.removeFromLeft(150));
+    zoomOutButton.setBounds(zoomArea.removeFromLeft(30).reduced(5));
+    zoomInButton.setBounds(zoomArea.removeFromLeft(30).reduced(5));
 
     // 小節設定コンポーネントとシーケンサーグリッドを配置
     auto barSettingsHeight = 220; // キャンバスのサイズと同じ高さに設定

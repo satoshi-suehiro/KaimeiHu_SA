@@ -126,6 +126,10 @@ public:
     
     // Viewportへのアクセス
     juce::Viewport* getViewport() { return &viewport; }
+    
+    // ズーム関連メソッド
+    void setPixelsPerTick(float newValue);
+    float getPixelsPerTick() const { return pixelsPerTick; }
 
 private:
     // 定数
@@ -173,14 +177,14 @@ private:
                    const std::vector<PrecalculatedBarEvent>& barEvents,
                    int& barIdx, int& displayPos, int& loopIterationCount,
                    const std::vector<LoopMarker>& loopMarkers,
-                   NotePreview& preview)
+                   NotePreview& preview, float& pixelsPerTick)
             : notes(notes), currentPlayTick(pos), isPlaying(playing),
               timeSignatures(ts), gridLinePositions(gridPositions),
               useCustomPlayPosition(useCustomPos),
               customPlayTick(customPos), precalculatedBarEvents(barEvents),
               currentBarIndex(barIdx), displayPlayTick(displayPos),
               currentLoopIteration(loopIterationCount), loopMarkers(loopMarkers),
-              currentPreview(preview) {}
+              currentPreview(preview), pixelsPerTick(pixelsPerTick) {}
 
         void paint(juce::Graphics& g) override;
 
@@ -197,6 +201,7 @@ private:
         int& currentLoopIteration;
         const std::vector<LoopMarker>& loopMarkers;
         NotePreview& currentPreview;
+        float& pixelsPerTick; // 参照を追加
     };
 
     // メンバ変数
@@ -204,6 +209,7 @@ private:
     int totalTicks;  // 全小節の総tick数
     double tempo = 120.0;
     bool isPlaying = false;
+    float pixelsPerTick = 0.5f; // 定数から変数に変更
     
     // ノート管理（新しい方式）
     std::vector<Note> notes;                // ノートのリスト

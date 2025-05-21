@@ -37,6 +37,7 @@ public:
 private:
     void updateMidiOutput();
     void updateBarSettings();
+    void updateZoom();
 
     std::unique_ptr<SequencerGrid> sequencerGrid;
     std::unique_ptr<BarSettingsComponent> barSettings;
@@ -52,6 +53,12 @@ private:
     // 小節数コントロール
     juce::Label barsLabel;
     juce::Slider barsSlider;
+    
+    // ズームコントロール
+    juce::Slider zoomSlider;
+    juce::Label zoomLabel;
+    juce::TextButton zoomInButton;
+    juce::TextButton zoomOutButton;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MainComponent)
 };
