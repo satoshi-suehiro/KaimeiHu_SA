@@ -192,6 +192,14 @@ BarSettingsComponent::BarSettingsCanvas::BarSettingsPanel::BarSettingsPanel(Sequ
     loopCountLabel.attachToComponent(&loopCountCombo, false);
     addChildComponent(loopCountLabel); // 最初は非表示
     
+    // 「Apply to All」ボタンの設定
+    applyToAllButton.setButtonText("Apply to All");
+    applyToAllButton.setColour(juce::TextButton::buttonColourId, juce::Colours::green.darker(0.2f));
+    applyToAllButton.setColour(juce::TextButton::textColourOffId, juce::Colours::white);
+    applyToAllButton.setTooltip("Apply the current bar's settings to all subsequent bars");
+    applyToAllButton.onClick = [this]() { applySettingsToAllSubsequentBars(); };
+    addAndMakeVisible(applyToAllButton);
+    
     // 現在の設定を読み込む
     updateSettings();
 }
@@ -210,32 +218,29 @@ void BarSettingsComponent::BarSettingsCanvas::BarSettingsPanel::paint(juce::Grap
     g.drawText("Bar " + juce::String(barIndex + 1), 10, 12, 100, rowHeight - 12, juce::Justification::left, false);
     
     // 3行目にループ回数表示（ループマーカーがある場合のみ）
-    if (grid->hasLoopMarker(barIndex) && showLoopIteration && maxLoopIterations > 0)
+    if (grid->hasLoopMarker(barIndex) && maxLoopIterations > 0)
     {
-        // ループの現在の反復回数/最大反復回数を表示
-        int displayIteration = currentLoopIteration;
-        juce::String loopText = juce::String(displayIteration) + "/" + juce::String(maxLoopIterations);
+        g.setColour(juce::Colours::lightgreen);
+        g.setFont(14.0f);
         
-        // 表示位置（3行目の右側）
-        juce::Rectangle<int> loopCountBounds(getWidth() - 60, rowHeight * 2 + 10, 50, rowHeight - 20);
+        juce::String loopText;
+        if (currentLoopIteration > 0) 
+        {
+            // 現在の反復回数を表示 (現在の回数 / 最大回数)
+            loopText = juce::String(currentLoopIteration) + " / " + juce::String(maxLoopIterations);
+        }
+        else
+        {
+            // 最大回数のみ表示
+            loopText = "0 / " + juce::String(maxLoopIterations);
+        }
         
-        // 背景を描画
-        g.setColour(juce::Colour(
-            GridVisualConfig::LOOP_MARKER_COLOR_R,
-            GridVisualConfig::LOOP_MARKER_COLOR_G,
-            GridVisualConfig::LOOP_MARKER_COLOR_B
-        ).withAlpha(0.7f));
-        g.fillRoundedRectangle(loopCountBounds.toFloat(), 4.0f);
-        
-        // テキストを描画
-        g.setColour(juce::Colours::white);
-        g.setFont(GridVisualConfig::LOOP_COUNT_FONT_SIZE);
-        g.drawText(loopText, loopCountBounds, juce::Justification::centred, false);
+        g.drawText(loopText, getWidth() - 100, getHeight() - rowHeight + 12, 90, rowHeight - 12, juce::Justification::right, false);
     }
     
-    // 外枠
-    g.setColour(juce::Colours::black);
-    g.drawRect(getLocalBounds());
+    // 小節間の区切り線を描画
+    g.setColour(juce::Colours::darkgrey.darker(0.5f));
+    g.drawLine(getWidth() - 1, 0, getWidth() - 1, getHeight(), 1.0f);
 }
 
 void BarSettingsComponent::BarSettingsCanvas::BarSettingsPanel::resized()
@@ -269,6 +274,12 @@ void BarSettingsComponent::BarSettingsCanvas::BarSettingsPanel::resized()
     xPos += controlWidth + spacing;
     
     subdivisionCombo.setBounds(secondRow.getX() + xPos, secondRow.getY(), controlWidth, secondRow.getHeight() - 12);
+    
+    // 1行目に「Apply to All」ボタンを配置（小節番号の右側）- サイズを小さく
+    int applyButtonWidth = 80;
+    int titleLabelWidth = 100;
+    applyToAllButton.setBounds(firstRow.getX() + titleLabelWidth + spacing, firstRow.getY(), 
+                              applyButtonWidth, firstRow.getHeight() - 12);
     
     // ループマーカーがある場合
     if (grid->hasLoopMarker(barIndex))
@@ -437,6 +448,36 @@ void BarSettingsComponent::BarSettingsCanvas::BarSettingsPanel::comboBoxChanged(
         
         // ループカウントを設定
         grid->setLoopMarkerCount(barIndex, loopCount);
+    }
+}
+
+// 現在の小節の設定を後続のすべての小節に適用する
+void BarSettingsComponent::BarSettingsCanvas::BarSettingsPanel::applySettingsToAllSubsequentBars()
+{
+    if (barIndex >= grid->getNumBars() - 1)
+        return; // 最後の小節の場合は何もしない
+        
+    // 現在の設定を取得
+    TimeSignature currentSettings = getTimeSignature();
+    
+    // 後続のすべての小節に適用
+    for (int i = barIndex + 1; i < grid->getNumBars(); ++i)
+    {
+        grid->setTimeSignature(i, currentSettings);
+        
+        // UIのドロップダウンボックスも更新
+        BarSettingsCanvas* parentCanvas = dynamic_cast<BarSettingsCanvas*>(getParentComponent());
+        if (parentCanvas != nullptr && i < parentCanvas->panels.size())
+        {
+            parentCanvas->panels[i]->updateSettings();
+        }
+    }
+    
+    // 変更通知（キャンバスの再描画など）
+    juce::Component* parent = getParentComponent();
+    if (parent != nullptr)
+    {
+        parent->repaint();
     }
 }
 

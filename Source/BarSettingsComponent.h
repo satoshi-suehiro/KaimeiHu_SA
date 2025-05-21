@@ -56,6 +56,9 @@ public:
             // Get the current TimeSignature for this bar
             TimeSignature getTimeSignature() const;
             
+            // Apply current settings to all subsequent bars
+            void applySettingsToAllSubsequentBars();
+            
             int getBarIndex() const { return barIndex; }
         
             // ComboBox::Listener
@@ -72,6 +75,9 @@ public:
             juce::Label denominatorLabel;
             juce::Label subdivisionLabel;
             juce::Label loopCountLabel;
+            
+            // 「Apply to All」ボタン - 後続の小節に設定を適用
+            juce::TextButton applyToAllButton;
             
             // Loop iteration display variables
             int currentLoopIteration = 0;
