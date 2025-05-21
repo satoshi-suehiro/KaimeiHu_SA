@@ -1,6 +1,7 @@
 #include "BarSettingsComponent.h"
 #include "SequencerGrid.h"
 #include "GridVisualConfig.h"
+#include "PitchUtils.h"
 
 //==============================================================================
 // BarSettingsComponent
@@ -189,6 +190,19 @@ BarSettingsComponent::BarSettingsCanvas::BarSettingsPanel::BarSettingsPanel(Sequ
     subdivisionLabel.attachToComponent(&subdivisionCombo, false);
     addAndMakeVisible(subdivisionLabel);
     
+    // 基準ピッチコンボボックス (Do)
+    static const char* noteNames[] = { "C", "C#/Db", "D", "D#/Eb", "E", "F", "F#/Gb", "G", "G#/Ab", "A", "A#/Bb", "B" };
+    for (int i = 0; i < 12; ++i)
+    {
+        notePitchCombo.addItem(noteNames[i], i + 1);
+    }
+    notePitchCombo.addListener(this);
+    addAndMakeVisible(notePitchCombo);
+    
+    notePitchLabel.setText("Do", juce::dontSendNotification);
+    notePitchLabel.attachToComponent(&notePitchCombo, false);
+    addAndMakeVisible(notePitchLabel);
+    
     // ループ回数コンボボックス（スライダーから変更）
     loopCountCombo.addItemList({"0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "32", "64"}, 1);
     loopCountCombo.addListener(this);
@@ -260,7 +274,7 @@ void BarSettingsComponent::BarSettingsCanvas::BarSettingsPanel::resized()
     // 各行のエリアを確保（行間を広めにとる）
     auto firstRow = area.removeFromTop(area.getHeight() / 3);    // 1行目: タイトル（小節番号）
     auto secondRow = area.removeFromTop(area.getHeight() / 2);   // 2行目: Beat, Note, Division
-    auto thirdRow = area;                                        // 3行目: ループカウント設定
+    auto thirdRow = area;                                        // 3行目: Do, ループカウント設定
 
     // 行の余白を設定
     firstRow.reduce(2, 10);
@@ -290,11 +304,14 @@ void BarSettingsComponent::BarSettingsCanvas::BarSettingsPanel::resized()
     applyToAllButton.setBounds(firstRow.getX() + titleLabelWidth + spacing, firstRow.getY() + 2, 
                               applyButtonWidth, firstRow.getHeight() - 16);
     
+    // 3行目: Doコンボボックスを左側に配置
+    notePitchCombo.setBounds(thirdRow.getX() + leftMargin, thirdRow.getY(), controlWidth, thirdRow.getHeight() - 12);
+    
     // ループマーカーがある場合
     if (grid->hasLoopMarker(barIndex))
     {
-        // 3行目: ループカウント設定（左側）
-        loopCountCombo.setBounds(thirdRow.getX() + leftMargin, thirdRow.getY(), controlWidth, thirdRow.getHeight() - 12);
+        // 3行目: ループカウント設定（Do選択の右側）
+        loopCountCombo.setBounds(thirdRow.getX() + leftMargin + controlWidth + spacing, thirdRow.getY(), controlWidth, thirdRow.getHeight() - 12);
     }
 }
 
@@ -337,6 +354,9 @@ void BarSettingsComponent::BarSettingsCanvas::BarSettingsPanel::updateSettings()
     
     // 分割数
     subdivisionCombo.setSelectedId(timeSig.subdivisions, juce::dontSendNotification);
+    
+    // 基準ピッチ（Do）
+    notePitchCombo.setSelectedId(timeSig.basePitch + 1, juce::dontSendNotification);
     
     // ループマーカーの状態を更新
     updateLoopCountVisibility();
@@ -390,6 +410,7 @@ TimeSignature BarSettingsComponent::BarSettingsCanvas::BarSettingsPanel::getTime
     // 現在のUI値からTimeSignatureを構築
     int num = numeratorCombo.getSelectedId();
     int subdiv = subdivisionCombo.getSelectedId();
+    int basePitch = notePitchCombo.getSelectedId() - 1; // 0-11の範囲に変換
     
     TimeSignatureDenominator denom;
     switch (denominatorCombo.getSelectedId())
@@ -415,7 +436,7 @@ TimeSignature BarSettingsComponent::BarSettingsCanvas::BarSettingsPanel::getTime
             break;
     }
     
-    return TimeSignature(denom, num, subdiv);
+    return TimeSignature(denom, num, subdiv, basePitch);
 }
 
 void BarSettingsComponent::BarSettingsCanvas::BarSettingsPanel::comboBoxChanged(juce::ComboBox* comboBox)
@@ -440,6 +461,15 @@ void BarSettingsComponent::BarSettingsCanvas::BarSettingsPanel::comboBoxChanged(
             parentCanvas->updateSize();
             parentCanvas->repaint();
         }
+    }
+    else if (comboBox == &notePitchCombo)
+    {
+        // 基準ピッチ（Do）が変更された場合
+        int selectedPitchClass = notePitchCombo.getSelectedId() - 1;
+        grid->setBasePitch(barIndex, selectedPitchClass);
+        
+        // グリッドの再描画
+        grid->repaint();
     }
     else if (comboBox == &loopCountCombo)
     {
@@ -488,6 +518,9 @@ void BarSettingsComponent::BarSettingsCanvas::BarSettingsPanel::applySettingsToA
     {
         parent->repaint();
     }
+    
+    // グリッドの再描画 (Doの設定変更によって色が変わるため)
+    grid->repaint();
 }
 
 // SequencerGrid.cpp から呼び出せるように修正

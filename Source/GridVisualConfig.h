@@ -46,4 +46,49 @@ namespace GridVisualConfig
 
     // ループカウント表示の設定
     static constexpr float LOOP_COUNT_FONT_SIZE = 14.0f;
+    
+    // 音程別の背景色（各行の色）
+    namespace ScaleDegreeColors {
+        // ド (C)
+        static constexpr uint8_t DO_COLOR_R = 255;  // 黄色
+        static constexpr uint8_t DO_COLOR_G = 255;
+        static constexpr uint8_t DO_COLOR_B = 0;
+        static constexpr float DO_COLOR_ALPHA = 0.15f;
+        
+        // レ (D)
+        static constexpr uint8_t RE_COLOR_R = 255;  // 橙色
+        static constexpr uint8_t RE_COLOR_G = 165;
+        static constexpr uint8_t RE_COLOR_B = 0;
+        static constexpr float RE_COLOR_ALPHA = 0.15f;
+        
+        // ミ (E)
+        static constexpr uint8_t MI_COLOR_R = 0;    // 緑色
+        static constexpr uint8_t MI_COLOR_G = 255;
+        static constexpr uint8_t MI_COLOR_B = 0;
+        static constexpr float MI_COLOR_ALPHA = 0.15f;
+        
+        // ファ (F)
+        static constexpr uint8_t FA_COLOR_R = 160;  // 紫色
+        static constexpr uint8_t FA_COLOR_G = 32;
+        static constexpr uint8_t FA_COLOR_B = 240;
+        static constexpr float FA_COLOR_ALPHA = 0.15f;
+        
+        // ソ (G)
+        static constexpr uint8_t SO_COLOR_R = 135;  // 空色
+        static constexpr uint8_t SO_COLOR_G = 206;
+        static constexpr uint8_t SO_COLOR_B = 250;
+        static constexpr float SO_COLOR_ALPHA = 0.15f;
+        
+        // ラ (A)
+        static constexpr uint8_t LA_COLOR_R = 0;    // 青色
+        static constexpr uint8_t LA_COLOR_G = 0;
+        static constexpr uint8_t LA_COLOR_B = 255;
+        static constexpr float LA_COLOR_ALPHA = 0.15f;
+        
+        // シ (B)
+        static constexpr uint8_t TI_COLOR_R = 255;  // 白色
+        static constexpr uint8_t TI_COLOR_G = 255;
+        static constexpr uint8_t TI_COLOR_B = 255;
+        static constexpr float TI_COLOR_ALPHA = 0.15f;
+    }
 } 

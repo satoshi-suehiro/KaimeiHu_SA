@@ -115,6 +115,10 @@ public:
     void setLoopMarkerCount(int barIndex, int count);
     bool hasLoopMarker(int barIndex) const;
     void clearAllLoopMarkers();
+    
+    // 基準ピッチ（Do）操作メソッド
+    void setBasePitch(int barIndex, int basePitch);
+    int getBasePitch(int barIndex) const;
 
     // BarSettingsComponentへの参照を設定
     void setBarSettingsComponent(BarSettingsComponent* barSettings) { barSettingsComponent = barSettings; }

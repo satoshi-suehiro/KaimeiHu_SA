@@ -1165,6 +1165,117 @@ void SequencerGrid::GridContent::paint(juce::Graphics& g)
         ));
     }
 
+    // 小節ごとの基準ピッチに基づいて行の背景色を描画
+    int currentBarStartTick = 0;
+    for (int barIndex = 0; barIndex < timeSignatures.size(); ++barIndex)
+    {
+        // 小節の範囲を計算
+        int barTicks = timeSignatures[barIndex].getTotalTicks();
+        int barStartX = static_cast<int>(currentBarStartTick * pixelsPerTick + 0.5f);
+        int barWidth = static_cast<int>(barTicks * pixelsPerTick + 0.5f);
+        
+        // 基準ピッチを取得
+        int basePitch = timeSignatures[barIndex].basePitch;
+        
+        // 各音程の行に色をつける
+        for (int note = 0; note < TOTAL_NOTES; ++note)
+        {
+            // ノートのピッチクラス（0-11）を取得
+            int pitchClass = note % 12;
+            
+            // 基準ピッチからの相対位置を計算（0=Do, 1=Re, 2=Mi, ...）
+            int relativePitch = (pitchClass - basePitch + 12) % 12;
+            
+            // 各階名ごとに色を設定
+            juce::Colour rowColor;
+            bool shouldColorRow = true;
+            
+            switch (relativePitch)
+            {
+                case 0: // Do（ド）
+                    rowColor = juce::Colour(
+                        GridVisualConfig::ScaleDegreeColors::DO_COLOR_R,
+                        GridVisualConfig::ScaleDegreeColors::DO_COLOR_G,
+                        GridVisualConfig::ScaleDegreeColors::DO_COLOR_B,
+                        GridVisualConfig::ScaleDegreeColors::DO_COLOR_ALPHA
+                    );
+                    break;
+                
+                case 2: // Re（レ）
+                    rowColor = juce::Colour(
+                        GridVisualConfig::ScaleDegreeColors::RE_COLOR_R,
+                        GridVisualConfig::ScaleDegreeColors::RE_COLOR_G,
+                        GridVisualConfig::ScaleDegreeColors::RE_COLOR_B,
+                        GridVisualConfig::ScaleDegreeColors::RE_COLOR_ALPHA
+                    );
+                    break;
+                
+                case 4: // Mi（ミ）
+                    rowColor = juce::Colour(
+                        GridVisualConfig::ScaleDegreeColors::MI_COLOR_R,
+                        GridVisualConfig::ScaleDegreeColors::MI_COLOR_G,
+                        GridVisualConfig::ScaleDegreeColors::MI_COLOR_B,
+                        GridVisualConfig::ScaleDegreeColors::MI_COLOR_ALPHA
+                    );
+                    break;
+                
+                case 5: // Fa（ファ）
+                    rowColor = juce::Colour(
+                        GridVisualConfig::ScaleDegreeColors::FA_COLOR_R,
+                        GridVisualConfig::ScaleDegreeColors::FA_COLOR_G,
+                        GridVisualConfig::ScaleDegreeColors::FA_COLOR_B,
+                        GridVisualConfig::ScaleDegreeColors::FA_COLOR_ALPHA
+                    );
+                    break;
+                
+                case 7: // So（ソ）
+                    rowColor = juce::Colour(
+                        GridVisualConfig::ScaleDegreeColors::SO_COLOR_R,
+                        GridVisualConfig::ScaleDegreeColors::SO_COLOR_G,
+                        GridVisualConfig::ScaleDegreeColors::SO_COLOR_B,
+                        GridVisualConfig::ScaleDegreeColors::SO_COLOR_ALPHA
+                    );
+                    break;
+                
+                case 9: // La（ラ）
+                    rowColor = juce::Colour(
+                        GridVisualConfig::ScaleDegreeColors::LA_COLOR_R,
+                        GridVisualConfig::ScaleDegreeColors::LA_COLOR_G,
+                        GridVisualConfig::ScaleDegreeColors::LA_COLOR_B,
+                        GridVisualConfig::ScaleDegreeColors::LA_COLOR_ALPHA
+                    );
+                    break;
+                
+                case 11: // Ti（シ）
+                    rowColor = juce::Colour(
+                        GridVisualConfig::ScaleDegreeColors::TI_COLOR_R,
+                        GridVisualConfig::ScaleDegreeColors::TI_COLOR_G,
+                        GridVisualConfig::ScaleDegreeColors::TI_COLOR_B,
+                        GridVisualConfig::ScaleDegreeColors::TI_COLOR_ALPHA
+                    );
+                    break;
+                
+                default: // その他の音は色付けしない
+                    shouldColorRow = false;
+                    break;
+            }
+            
+            // 色をつける必要がある音のみ処理
+            if (shouldColorRow)
+            {
+                // 行の位置を計算
+                int rowY = (TOTAL_NOTES - 1 - note) * GRID_CELL_SIZE;
+                
+                // 行の背景を描画
+                g.setColour(rowColor);
+                g.fillRect(barStartX, rowY, barWidth, GRID_CELL_SIZE);
+            }
+        }
+        
+        // 次の小節の開始位置を更新
+        currentBarStartTick += barTicks;
+    }
+
     // グリッド描画に使用する定数
     // const float pixelsPerTick = 0.5f; - 削除して変数を使う
     
@@ -1674,4 +1785,20 @@ void SequencerGrid::setPixelsPerTick(float newValue)
             barSettingsComponent->syncViewportPosition(newX, currentViewPos.y);
         }
     }
+}
+
+void SequencerGrid::setBasePitch(int barIndex, int basePitch)
+{
+    if (barIndex >= 0 && barIndex < numBars)
+    {
+        timeSignatures[barIndex].basePitch = basePitch;
+        gridContent.repaint();
+    }
+}
+
+int SequencerGrid::getBasePitch(int barIndex) const
+{
+    if (barIndex >= 0 && barIndex < numBars)
+        return timeSignatures[barIndex].basePitch;
+    return 0; // Default to C
 }

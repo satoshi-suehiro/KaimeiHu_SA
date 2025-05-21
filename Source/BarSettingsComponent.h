@@ -86,10 +86,12 @@ public:
             juce::ComboBox denominatorCombo;    // Time signature denominator (2, 4, 8, 16, 32, 64)
             juce::ComboBox subdivisionCombo;    // Division count (1-16)
             juce::ComboBox loopCountCombo;      // Loop count (0-64)
+            juce::ComboBox notePitchCombo;      // 'Do' note pitch selection
             juce::Label numeratorLabel;
             juce::Label denominatorLabel;
             juce::Label subdivisionLabel;
             juce::Label loopCountLabel;
+            juce::Label notePitchLabel;
             
             // 「Apply to All」ボタン - 後続の小節に設定を適用
             juce::TextButton applyToAllButton;
