@@ -216,7 +216,9 @@ void BarSettingsComponent::BarSettingsCanvas::BarSettingsPanel::paint(juce::Grap
         if (showLoopIteration && maxLoopIterations > 0)
         {
             // ループの現在の反復回数/最大反復回数を表示
-            juce::String loopText = juce::String(currentLoopIteration + 1) + "/" + juce::String(maxLoopIterations);
+            // 表示上の調整：現在の反復回数から1引いて表示する
+            int displayIteration = currentLoopIteration;
+            juce::String loopText = juce::String(displayIteration) + "/" + juce::String(maxLoopIterations);
             
             // 表示位置（パネルの右上）
             juce::Rectangle<int> loopCountBounds(getWidth() - 60, 10, 50, 25);
