@@ -11,8 +11,8 @@ namespace GridVisualConfig
     static constexpr float BACKGROUND_COLOR_B = 30.0f;
 
     // 小節線の太さ
-    static constexpr float BAR_LINE_THICKNESS = 1.8f;
-    static constexpr float BAR_LINE_ALPHA = 0.7f;
+    static constexpr float BAR_LINE_THICKNESS = 2.5f;
+    static constexpr float BAR_LINE_ALPHA = 0.8f;
 
     // 拍線の太さ
     static constexpr float BEAT_LINE_THICKNESS = 1.4f;
@@ -23,8 +23,8 @@ namespace GridVisualConfig
     static constexpr float GRID_LINE_ALPHA = 0.3f;
 
     // オクターブ線の太さ
-    static constexpr float OCTAVE_LINE_THICKNESS = 0.8f;
-    static constexpr float OCTAVE_LINE_ALPHA = 0.4f;
+    static constexpr float OCTAVE_LINE_THICKNESS = 1.5f;
+    static constexpr float OCTAVE_LINE_ALPHA = 0.6f;
 
     // ノート色
     static constexpr uint8_t NOTE_COLOR_R = 173;  // lightblue

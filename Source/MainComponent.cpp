@@ -259,6 +259,23 @@ MainComponent::MainComponent()
     startTimer(100);
 
     setSize(1600, 800);
+    
+    // コンポーネントのレイアウトが完了した後で、C4音（MIDIノート番号60）が中央に来るように
+    // スクロール位置を設定する
+    juce::MessageManager::callAsync([this]()
+    {
+        // C4音のY座標を計算（TOTAL_NOTES-1から60を引いて、グリッドセルサイズを掛ける）
+        int c4Y = (sequencerGrid->TOTAL_NOTES - 1 - 60) * sequencerGrid->GRID_CELL_SIZE;
+        
+        // ビューポートの高さの半分
+        int viewportHalfHeight = sequencerGrid->getViewport()->getHeight() / 2;
+        
+        // C4音がビューポートの中央に来るようにスクロール位置を設定
+        sequencerGrid->getViewport()->setViewPosition(
+            sequencerGrid->getViewport()->getViewPositionX(), 
+            c4Y - viewportHalfHeight
+        );
+    });
 }
 
 void MainComponent::timerCallback()

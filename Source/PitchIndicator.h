@@ -3,6 +3,7 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 #include "SequencerGrid.h"
 #include "PitchUtils.h"
+#include "GridVisualConfig.h"
 
 // グリッドの左側に表示されるピッチインジケーターコンポーネント
 class PitchIndicator : public juce::Component,
@@ -65,10 +66,11 @@ public:
             if (note % 12 == 0)
             {
                 // オクターブ線をC音の下に描画
-                g.setColour(juce::Colours::lightgrey.withAlpha(0.6f));
+                g.setColour(juce::Colours::lightgrey.withAlpha(GridVisualConfig::OCTAVE_LINE_ALPHA));
                 g.drawLine(0.0f, static_cast<float>(localY + gridCellSize), 
                           static_cast<float>(getWidth()), 
-                          static_cast<float>(localY + gridCellSize), 1.0f);
+                          static_cast<float>(localY + gridCellSize), 
+                          GridVisualConfig::OCTAVE_LINE_THICKNESS);
             }
             
             // ピッチ名の表示間隔に合致する場合のみ表示
