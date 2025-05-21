@@ -30,7 +30,15 @@ void BarSettingsComponent::paint(juce::Graphics& g)
 
 void BarSettingsComponent::resized()
 {
-    viewport.setBounds(getLocalBounds());
+    // ピッチインジケーターの幅と同じ左側のスペースを確保
+    int pitchIndicatorWidth = 60;  // MainComponentと同じ値を使用
+    
+    auto area = getLocalBounds();
+    // 左側にピッチインジケーターと同じ幅の空間を追加
+    area.removeFromLeft(pitchIndicatorWidth);
+    
+    // ビューポートを残りのスペースに配置
+    viewport.setBounds(area);
     canvas->updateSize();
 }
 
