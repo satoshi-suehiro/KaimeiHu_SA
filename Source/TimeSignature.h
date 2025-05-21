@@ -15,14 +15,14 @@ enum class TimeSignatureDenominator : int
 };
 
 // 小節ごとの拍子情報を保持する構造体
-struct TimeSignature
+struct BarProperties
 {
     TimeSignatureDenominator denominator;  // 拍子の分母（音符の種類）
     int numerator;                         // 拍子の分子（1小節あたりの拍数）
     int subdivisions;                      // 1拍あたりの細分数（1-16）
     int basePitch;                         // 基準ピッチ（Do）の音名（0=C, 1=C#/Db, ... 11=B）
 
-    TimeSignature(TimeSignatureDenominator denom = TimeSignatureDenominator::QUARTER_NOTE,
+    BarProperties(TimeSignatureDenominator denom = TimeSignatureDenominator::QUARTER_NOTE,
                  int num = 4,
                  int subdiv = 4,
                  int base = 0)  // デフォルトのDoをCに設定

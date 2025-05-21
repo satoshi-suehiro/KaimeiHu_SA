@@ -320,7 +320,7 @@ void BarSettingsComponent::BarSettingsCanvas::BarSettingsPanel::updateSettings()
     isUpdating = true;
     
     // 現在の拍子設定を取得
-    TimeSignature timeSig = grid->getTimeSignature(barIndex);
+    BarProperties timeSig = grid->getTimeSignature(barIndex);
     
     // UIに反映
     numeratorCombo.setSelectedId(timeSig.numerator, juce::dontSendNotification);
@@ -405,9 +405,9 @@ void BarSettingsComponent::BarSettingsCanvas::BarSettingsPanel::updateLoopCountV
     resized(); // レイアウトを更新
 }
 
-TimeSignature BarSettingsComponent::BarSettingsCanvas::BarSettingsPanel::getTimeSignature() const
+BarProperties BarSettingsComponent::BarSettingsCanvas::BarSettingsPanel::getTimeSignature() const
 {
-    // 現在のUI値からTimeSignatureを構築
+    // 現在のUI値からBarPropertiesを構築
     int num = numeratorCombo.getSelectedId();
     int subdiv = subdivisionCombo.getSelectedId();
     int basePitch = notePitchCombo.getSelectedId() - 1; // 0-11の範囲に変換
@@ -436,7 +436,7 @@ TimeSignature BarSettingsComponent::BarSettingsCanvas::BarSettingsPanel::getTime
             break;
     }
     
-    return TimeSignature(denom, num, subdiv, basePitch);
+    return BarProperties(denom, num, subdiv, basePitch);
 }
 
 void BarSettingsComponent::BarSettingsCanvas::BarSettingsPanel::comboBoxChanged(juce::ComboBox* comboBox)
@@ -447,7 +447,7 @@ void BarSettingsComponent::BarSettingsCanvas::BarSettingsPanel::comboBoxChanged(
     if (comboBox == &denominatorCombo || comboBox == &numeratorCombo || comboBox == &subdivisionCombo)
     {
         // 拍子の分母、分子、または分割数が変更された場合
-        TimeSignature timeSig = getTimeSignature();
+        BarProperties timeSig = getTimeSignature();
         grid->setTimeSignature(barIndex, timeSig);
         
         // ループマーカーの状態を更新する必要がある場合
@@ -497,7 +497,7 @@ void BarSettingsComponent::BarSettingsCanvas::BarSettingsPanel::applySettingsToA
         return; // 最後の小節の場合は何もしない
         
     // 現在の設定を取得
-    TimeSignature currentSettings = getTimeSignature();
+    BarProperties currentSettings = getTimeSignature();
     
     // 後続のすべての小節に適用
     for (int i = barIndex + 1; i < grid->getNumBars(); ++i)

@@ -154,7 +154,7 @@ MainComponent::MainComponent()
         int oldNumBars = sequencerGrid->getNumBars();
         
         // 小節数を変更する前に、最後の小節の設定を保存（追加用）
-        TimeSignature lastBarSettings;
+        BarProperties lastBarSettings;
         if (newNumBars > oldNumBars && oldNumBars > 0) {
             // 増加する場合、最後の小節の設定を取得
             lastBarSettings = sequencerGrid->getTimeSignature(oldNumBars - 1);
@@ -251,7 +251,7 @@ MainComponent::MainComponent()
     // 各小節にデフォルト設定を適用（4/4拍子、4分割、ループカウント1）
     for (int i = 0; i < sequencerGrid->getNumBars(); ++i)
     {
-        TimeSignature defaultTimeSig(TimeSignatureDenominator::QUARTER_NOTE, 4, 4);
+        BarProperties defaultTimeSig(TimeSignatureDenominator::QUARTER_NOTE, 4, 4);
         sequencerGrid->setTimeSignature(i, defaultTimeSig);
     }
 

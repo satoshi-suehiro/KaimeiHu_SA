@@ -68,8 +68,8 @@ public:
             void updateLoopCountVisibility();
             void updateLoopIterationCount(int currentIteration, int maxIterations);
             
-            // Get the current TimeSignature for this bar
-            TimeSignature getTimeSignature() const;
+            // Get the current BarProperties for this bar
+            BarProperties getTimeSignature() const;
             
             // Apply current settings to all subsequent bars
             void applySettingsToAllSubsequentBars();

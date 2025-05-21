@@ -11,7 +11,7 @@ SequencerGrid::SequencerGrid(int bars)
                  displayPlayTick, currentLoopIteration, loopMarkers, currentPreview, pixelsPerTick)
 {
     // デフォルトの拍子を4/4拍子、4小節に設定
-    timeSignatures.resize(bars, TimeSignature());
+    timeSignatures.resize(bars, BarProperties());
     
     // 総tick数とグリッド線の位置を計算
     totalTicks = getTotalTicks();
@@ -743,7 +743,7 @@ void SequencerGrid::setNumBars(int newNumBars)
         else {
             // 小節が増えた場合は新しい小節にデフォルト設定を追加
             // このデフォルト設定は後でMainComponentから上書きされる
-            timeSignatures.resize(newNumBars, TimeSignature());
+            timeSignatures.resize(newNumBars, BarProperties());
         }
         
         totalTicks = getTotalTicks();
@@ -1070,11 +1070,11 @@ bool SequencerGrid::keyPressed(const juce::KeyPress& key, juce::Component* origi
     return false;
 }
 
-TimeSignature SequencerGrid::getTimeSignature(int barIndex) const
+BarProperties SequencerGrid::getTimeSignature(int barIndex) const
 {
     if (barIndex >= 0 && barIndex < numBars)
         return timeSignatures[barIndex];
-    return TimeSignature();  // デフォルトの拍子を返す
+    return BarProperties();  // デフォルトの拍子を返す
 }
 
 int SequencerGrid::getTotalTicks() const
@@ -1087,7 +1087,7 @@ int SequencerGrid::getTotalTicks() const
     return total;
 }
 
-int SequencerGrid::getBarFromTick(int tick, const std::vector<TimeSignature>& timeSignatures)
+int SequencerGrid::getBarFromTick(int tick, const std::vector<BarProperties>& timeSignatures)
 {
     int currentTick = 0;
     for (int bar = 0; bar < timeSignatures.size(); ++bar)
@@ -1473,7 +1473,7 @@ void SequencerGrid::GridContent::paint(juce::Graphics& g)
     }
 }
 
-void SequencerGrid::setTimeSignature(int barIndex, const TimeSignature& timeSig)
+void SequencerGrid::setTimeSignature(int barIndex, const BarProperties& timeSig)
 {
     if (barIndex >= 0 && barIndex < numBars)
     {
