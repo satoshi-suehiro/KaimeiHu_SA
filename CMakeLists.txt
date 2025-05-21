@@ -20,7 +20,7 @@ target_sources(KaimeiHu
         Source/SequencerGrid.h
         Source/SequencerGrid.cpp
         Source/GridVisualConfig.h
-        Source/TimeSignature.h
+        Source/BarProperties.h
         Source/KeyConfig.h
         Source/BarSettingsComponent.h
         Source/BarSettingsComponent.cpp

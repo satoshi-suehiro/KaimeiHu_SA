@@ -1,7 +1,7 @@
 #pragma once
 
 #include <juce_gui_extra/juce_gui_extra.h>
-#include "TimeSignature.h"
+#include "BarProperties.h"
 
 class SequencerGrid;
 
