@@ -44,10 +44,10 @@ struct BarProperties
         return static_cast<int>(denominator);
     }
 
-    // Calculate ticks per subdivision
-    int getTicksPerSubdivision() const
+    // Calculate ticks per subdivision (正確な値を返すためにfloatを使用)
+    float getTicksPerSubdivision() const
     {
-        return getTicksPerBeat() / subdivisions;
+        return static_cast<float>(getTicksPerBeat()) / subdivisions;
     }
 
     // Calculate beat number from tick position within the bar
@@ -56,10 +56,4 @@ struct BarProperties
         return tickPosition / getTicksPerBeat();
     }
 
-    // Calculate subdivision number from tick position within the bar
-    int getSubdivisionNumber(int tickPosition) const
-    {
-        int beatPosition = tickPosition % getTicksPerBeat();
-        return beatPosition / getTicksPerSubdivision();
-    }
 }; 

@@ -424,21 +424,27 @@ void SequencerGrid::calculateGridLinePositions()
         const auto& timeSig = timeSignatures[bar];
         int barTicks = timeSig.getTotalTicks();
         int ticksPerBeat = timeSig.getTicksPerBeat();
-        int ticksPerSubdivision = timeSig.getTicksPerSubdivision();
+        float ticksPerSubdivision = timeSig.getTicksPerSubdivision();
         
         // 小節の開始位置を追加（小節線）
         gridLinePositions.push_back(GridLinePosition(currentTick, GridLineType::Bar));
         
-        // 拍と分割のグリッド線を追加
-        for (int tick = ticksPerSubdivision; tick < barTicks; tick += ticksPerSubdivision)
+        // 拍線と分割線を1つのループで追加
+        for (int beat = 0; beat < timeSig.numerator; ++beat)
         {
-            // 拍の境界かチェック
-            if (tick % ticksPerBeat == 0) {
-                // 拍線
-                gridLinePositions.push_back(GridLinePosition(currentTick + tick, GridLineType::Beat));
-            } else {
-                // 分割線
-                gridLinePositions.push_back(GridLinePosition(currentTick + tick, GridLineType::Division));
+            int beatStartTick = currentTick + (beat * ticksPerBeat);
+            
+            // 最初の拍以外は拍線を追加
+            if (beat > 0) {
+                gridLinePositions.push_back(GridLinePosition(beatStartTick, GridLineType::Beat));
+            }
+            
+            // 各拍内の分割線を追加
+            for (int subdiv = 1; subdiv < timeSig.subdivisions; ++subdiv)
+            {
+                float exactPosition = beatStartTick + (subdiv * ticksPerSubdivision);
+                int subdivTick = static_cast<int>(exactPosition + 0.5f);
+                gridLinePositions.push_back(GridLinePosition(subdivTick, GridLineType::Division));
             }
         }
         
