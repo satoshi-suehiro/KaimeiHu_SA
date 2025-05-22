@@ -5,13 +5,13 @@
 
 SequencerGrid::SequencerGrid(int bars)
     : numBars(bars),
-      gridContent(notes, currentPlayTick, isPlaying, timeSignatures,
+      gridContent(notes, currentPlayTick, isPlaying, barProperties,
                  gridLinePositions, useCustomPlayPosition, customPlayTick,
                  precalculatedBarEvents, currentBarIndex,
                  displayPlayTick, currentLoopIteration, loopMarkers, currentPreview, pixelsPerTick)
 {
     // デフォルトの拍子を4/4拍子、4小節に設定
-    timeSignatures.resize(bars, BarProperties());
+    barProperties.resize(bars, BarProperties());
     
     // 総tick数とグリッド線の位置を計算
     totalTicks = getTotalTicks();
@@ -61,18 +61,13 @@ void SequencerGrid::mouseDown(const juce::MouseEvent& event)
     dragStartNote = rawNote;
     editingNotePitch = rawNote; // 編集中のノートを記録
 
-    // デバッグ出力
-    juce::Logger::writeToLog("マウスダウン: ノート=" + juce::String(dragStartNote) + 
-                           " Tick=" + juce::String(dragStartTick) + 
-                           " RawTick=" + juce::String(rawTick));
-
     // 再生位置設定キーが押されている場合（ループマーカー設定）
     if (juce::KeyPress::isKeyCurrentlyDown(KeyConfig::KEY_SET_PLAYHEAD))
     {
         if (dragStartTick >= 0 && dragStartTick < totalTicks)
         {
             // 小節開始位置でドラッグ
-            int bar = getBarFromTick(dragStartTick, timeSignatures);
+            int bar = getBarFromTick(dragStartTick, barProperties);
             toggleLoopMarker(bar);
             gridContent.repaint();
             return;
@@ -99,9 +94,6 @@ void SequencerGrid::mouseDown(const juce::MouseEvent& event)
                 (rawTick >= note.startTick && rawTick <= note.endTick))
             {
                 clickedNoteIndex = static_cast<int>(i);
-                juce::Logger::writeToLog("ノート検出: インデックス=" + juce::String(clickedNoteIndex) + 
-                                       " ノート範囲=" + juce::String(note.startTick) + "-" + juce::String(note.endTick) + 
-                                       " クリック位置=" + juce::String(rawTick));
                 break;
             }
         }
@@ -114,11 +106,9 @@ void SequencerGrid::mouseDown(const juce::MouseEvent& event)
         {
             // ノートが検出された場合は削除モードをオン
             isDeleteOperation = true;
-            juce::Logger::writeToLog("削除モード: オン");
         }
         else // ノートが検出されなかった場合はプレビュー開始
         {
-            juce::Logger::writeToLog("プレビュー開始");
             // 右側のグリッド位置を取得
             int nextGridPos = findRightGridPosition(dragStartTick + 1);
             if (nextGridPos <= dragStartTick) nextGridPos = dragStartTick + 1;
@@ -194,18 +184,12 @@ void SequencerGrid::mouseUp(const juce::MouseEvent& event)
     if (isPlaying)
         return;
 
-    juce::Logger::writeToLog("マウスアップ: Drag=" + juce::String(isDragging ? 1 : 0) + 
-                           " DragMoved=" + juce::String(isDragMoved ? 1 : 0) + 
-                           " ClickedNoteIndex=" + juce::String(clickedNoteIndex) + 
-                           " DeleteOp=" + juce::String(isDeleteOperation ? 1 : 0));
-
     // ノート削除の処理
     if (isDragging && isDeleteOperation && clickedNoteIndex >= 0 && !isSelectionDrag)
     {
         // ドラッグしていないまたは小さなドラッグの場合のみ削除を実行
         if (!isDragMoved || (abs(dragEndTick - dragStartTick) < 10 && dragEndNote == dragStartNote))
         {
-            juce::Logger::writeToLog("ノート削除: インデックス=" + juce::String(clickedNoteIndex));
             if (clickedNoteIndex >= 0 && clickedNoteIndex < notes.size()) {
                 notes.erase(notes.begin() + clickedNoteIndex);
             }
@@ -214,7 +198,6 @@ void SequencerGrid::mouseUp(const juce::MouseEvent& event)
     // ノート作成の処理
     else if (isDragging && currentPreview.isActive && !isSelectionDrag && !isDeleteOperation)
     {
-        juce::Logger::writeToLog("プレビューからノート作成");
         // プレビューからノートを作成
         if (isDragMoved)
         {
@@ -260,11 +243,6 @@ void SequencerGrid::createOrUpdateNote(int pitch, int startTick, int endTick)
     if (first < 0) first = 0;
     if (last >= totalTicks) last = totalTicks - 1;
 
-    // ログ出力
-    juce::Logger::writeToLog("ノート作成処理開始: ピッチ=" + juce::String(pitch) + 
-                           " 開始tick=" + juce::String(first) + 
-                           " 終了tick=" + juce::String(last));
-
     // 新規作成前のノート数
     int noteCountBefore = notes.size();
 
@@ -277,15 +255,12 @@ void SequencerGrid::createOrUpdateNote(int pitch, int startTick, int endTick)
             // 完全に包含されるノートを削除
             if (first <= note.startTick && last >= note.endTick)
             {
-                juce::Logger::writeToLog("  完全包含ノート削除: インデックス=" + juce::String(i));
                 notes.erase(notes.begin() + i);
                 continue;
             }
             // 左側の重複
             else if (first <= note.startTick && last >= note.startTick && last < note.endTick)
             {
-                juce::Logger::writeToLog("  左側重複調整: インデックス=" + juce::String(i) + 
-                                       " 開始Tick変更: " + juce::String(note.startTick) + " -> " + juce::String(last + 1));
                 note.startTick = last + 1;
                 ++i;
                 continue;
@@ -293,8 +268,6 @@ void SequencerGrid::createOrUpdateNote(int pitch, int startTick, int endTick)
             // 右側の重複
             else if (first > note.startTick && first <= note.endTick && last >= note.endTick)
             {
-                juce::Logger::writeToLog("  右側重複調整: インデックス=" + juce::String(i) + 
-                                       " 終了Tick変更: " + juce::String(note.endTick) + " -> " + juce::String(first - 1));
                 note.endTick = first - 1;
                 ++i;
                 continue;
@@ -302,8 +275,6 @@ void SequencerGrid::createOrUpdateNote(int pitch, int startTick, int endTick)
             // 中央部分の重複（ノートを2つに分割）
             else if (first > note.startTick && last < note.endTick)
             {
-                juce::Logger::writeToLog("  ノート分割: インデックス=" + juce::String(i));
-                
                 // 右側の新しいノートを作成
                 notes.emplace_back(pitch, last + 1, note.endTick, note.isSelected);
                 // 左側のノートを調整
@@ -317,8 +288,6 @@ void SequencerGrid::createOrUpdateNote(int pitch, int startTick, int endTick)
 
     // 新しいノートを追加
     notes.emplace_back(pitch, first, last);
-    juce::Logger::writeToLog("  新規ノート追加: 合計=" + juce::String(notes.size()) + 
-                           " (削除/調整=" + juce::String(noteCountBefore - notes.size() + 1) + ")");
 }
 
 void SequencerGrid::createContinuousNotes(int pitch, int startTick, int endTick)
@@ -330,11 +299,6 @@ void SequencerGrid::createContinuousNotes(int pitch, int startTick, int endTick)
     // 範囲チェック
     if (first < 0) first = 0;
     if (last >= totalTicks) last = totalTicks - 1;
-
-    // ログ出力
-    juce::Logger::writeToLog("連続ノート作成: ピッチ=" + juce::String(pitch) + 
-                           " 開始=" + juce::String(first) + 
-                           " 終了=" + juce::String(last));
 
     // 範囲内の既存のノートを削除
     for (size_t i = 0; i < notes.size(); /* インクリメントは中で行う */)
@@ -419,18 +383,18 @@ void SequencerGrid::calculateGridLinePositions()
     // 小節ごとにグリッド線の位置を計算
     int currentTick = 0;
     
-    for (int bar = 0; bar < timeSignatures.size(); ++bar)
+    for (int bar = 0; bar < barProperties.size(); ++bar)
     {
-        const auto& timeSig = timeSignatures[bar];
-        int barTicks = timeSig.getTotalTicks();
-        int ticksPerBeat = timeSig.getTicksPerBeat();
-        float ticksPerSubdivision = timeSig.getTicksPerSubdivision();
+        const auto& barProperty = barProperties[bar];
+        int barTicks = barProperty.getTotalTicks();
+        int ticksPerBeat = barProperty.getTicksPerBeat();
+        float ticksPerSubdivision = barProperty.getTicksPerSubdivision();
         
         // 小節の開始位置を追加（小節線）
         gridLinePositions.push_back(GridLinePosition(currentTick, GridLineType::Bar));
         
         // 拍線と分割線を1つのループで追加
-        for (int beat = 0; beat < timeSig.numerator; ++beat)
+        for (int beat = 0; beat < barProperty.numerator; ++beat)
         {
             int beatStartTick = currentTick + (beat * ticksPerBeat);
             
@@ -440,7 +404,7 @@ void SequencerGrid::calculateGridLinePositions()
             }
             
             // 各拍内の分割線を追加
-            for (int subdiv = 1; subdiv < timeSig.subdivisions; ++subdiv)
+            for (int subdiv = 1; subdiv < barProperty.subdivisions; ++subdiv)
             {
                 float exactPosition = beatStartTick + (subdiv * ticksPerSubdivision);
                 int subdivTick = static_cast<int>(exactPosition + 0.5f);
@@ -454,15 +418,6 @@ void SequencerGrid::calculateGridLinePositions()
     // 最後の小節の終了位置も追加（小節線）
     gridLinePositions.push_back(GridLinePosition(currentTick, GridLineType::Bar));
     
-    // デバッグ出力
-    juce::String log = "グリッド線位置: ";
-    for (const auto& pos : gridLinePositions)
-    {
-        log += juce::String(pos.tick) + " (" + 
-               (pos.type == GridLineType::Bar ? "Bar" : 
-                pos.type == GridLineType::Beat ? "Beat" : "Division") + "), ";
-    }
-    juce::Logger::writeToLog(log);
 }
 
 // 与えられたtickに最も近いグリッド線の位置を返す
@@ -498,18 +453,6 @@ int SequencerGrid::findNearestGridPosition(int tick, bool preferNext) const
     int nextPos = (it != gridLinePositions.end()) ? it->tick : gridLinePositions.back().tick;
     int prevPos = (it != gridLinePositions.begin()) ? (it - 1)->tick : gridLinePositions.front().tick;
     
-    // デバッグ出力
-    juce::String gridType;
-    if (it != gridLinePositions.end()) {
-        gridType = (it->type == GridLineType::Bar) ? "小節線" : 
-                  (it->type == GridLineType::Beat) ? "拍線" : "分割線";
-    }
-    
-    juce::Logger::writeToLog("グリッド位置検索: 元Tick=" + juce::String(tick) + 
-                           " 前=" + juce::String(prevPos) + 
-                           " 次=" + juce::String(nextPos) + 
-                           (it != gridLinePositions.end() ? " タイプ=" + gridType : ""));
-    
     // preferNextがtrueの場合は次のグリッド線を優先
     if (preferNext)
         return nextPos;
@@ -537,9 +480,9 @@ void SequencerGrid::precalculateEvents()
 
     // 小節変更イベントを計算
     int currentTick = 0;
-    for (int bar = 0; bar < timeSignatures.size(); ++bar)
+    for (int bar = 0; bar < barProperties.size(); ++bar)
     {
-        int barTicks = timeSignatures[bar].getTotalTicks();
+        int barTicks = barProperties[bar].getTotalTicks();
         precalculatedBarEvents.push_back({
             currentTick,
             bar,
@@ -603,9 +546,9 @@ void SequencerGrid::startPlayback()
 
     // 小節変更イベントを計算
     int currentTick = 0;
-    for (int bar = 0; bar < timeSignatures.size(); ++bar)
+    for (int bar = 0; bar < barProperties.size(); ++bar)
     {
-        int barTicks = timeSignatures[bar].getTotalTicks();
+        int barTicks = barProperties[bar].getTotalTicks();
         precalculatedBarEvents.push_back({
             currentTick,
             bar,
@@ -680,14 +623,10 @@ void SequencerGrid::startPlayback()
     
     // 時間計測開始
     lastTimeMs = juce::Time::getMillisecondCounterHiRes();
-    
-    juce::Logger::writeToLog("再生開始: " + juce::String(currentPlayTick));
 }
 
 void SequencerGrid::stopPlayback()
 {
-    juce::Logger::writeToLog("再生停止");
-    
     isPlaying = false;
     stopTimer();
     
@@ -737,7 +676,7 @@ void SequencerGrid::setNumBars(int newNumBars)
         // 小節数が減少した場合、減った分の小節データを削除
         if (newNumBars < oldNumBars) {
             // 小節の設定情報を削除（完全に破棄）
-            timeSignatures.resize(newNumBars);
+            barProperties.resize(newNumBars);
             
             // ループマーカーも削除
             for (int i = loopMarkers.size() - 1; i >= 0; --i) {
@@ -749,7 +688,7 @@ void SequencerGrid::setNumBars(int newNumBars)
         else {
             // 小節が増えた場合は新しい小節にデフォルト設定を追加
             // このデフォルト設定は後でMainComponentから上書きされる
-            timeSignatures.resize(newNumBars, BarProperties());
+            barProperties.resize(newNumBars, BarProperties());
         }
         
         totalTicks = getTotalTicks();
@@ -767,14 +706,11 @@ void SequencerGrid::updateGridSize()
     int totalWidth = 0;
     
     // 各小節のピクセル幅を計算して合計
-    for (int bar = 0; bar < timeSignatures.size(); ++bar) {
-        int barTicks = timeSignatures[bar].getTotalTicks();
+    for (int bar = 0; bar < barProperties.size(); ++bar) {
+        int barTicks = barProperties[bar].getTotalTicks();
         int barWidth = static_cast<int>(barTicks * pixelsPerTick + 0.5f);
         totalWidth += barWidth;
     }
-    
-    // ログ出力
-    juce::Logger::writeToLog("グリッドサイズ更新: 幅=" + juce::String(totalWidth) + " ピクセル, 総tick=" + juce::String(totalTicks));
     
     gridContent.setSize(totalWidth, TOTAL_NOTES * GRID_CELL_SIZE);
 }
@@ -997,8 +933,8 @@ int SequencerGrid::xToTick(int x) const
     int tick = 0;
     
     // 各小節を順に処理
-    for (int bar = 0; bar < timeSignatures.size(); ++bar) {
-        int barTicks = timeSignatures[bar].getTotalTicks();
+    for (int bar = 0; bar < barProperties.size(); ++bar) {
+        int barTicks = barProperties[bar].getTotalTicks();
         // 丸めの一貫性のために、tickToXと同じ計算方法を使用
         int barWidth = static_cast<int>(barTicks * pixelsPerTick + 0.5f);
         
@@ -1040,11 +976,11 @@ void SequencerGrid::updateTimerInterval()
         stopTimer();
         
         // 現在の小節の拍子情報を取得
-        int currentBar = getBarFromTick(currentPlayTick, timeSignatures);
-        const auto& timeSig = timeSignatures[currentBar];
+        int currentBar = getBarFromTick(currentPlayTick, barProperties);
+        const auto& barProperty = barProperties[currentBar];
         
         // 拍子からtick数を取得
-        int ticksPerBeat = timeSig.getTicksPerBeat();         // 1拍あたりのtick数
+        int ticksPerBeat = barProperty.getTicksPerBeat();         // 1拍あたりのtick数
         
         // 1拍あたりの時間（ミリ秒）を計算
         double msPerBeat = 60000.0 / tempo;  // 1拍あたりの時間（ミリ秒）
@@ -1079,31 +1015,31 @@ bool SequencerGrid::keyPressed(const juce::KeyPress& key, juce::Component* origi
 BarProperties SequencerGrid::getTimeSignature(int barIndex) const
 {
     if (barIndex >= 0 && barIndex < numBars)
-        return timeSignatures[barIndex];
+        return barProperties[barIndex];
     return BarProperties();  // デフォルトの拍子を返す
 }
 
 int SequencerGrid::getTotalTicks() const
 {
     int total = 0;
-    for (const auto& timeSig : timeSignatures)
+    for (const auto& barProperty : barProperties)
     {
-        total += timeSig.getTotalTicks();
+        total += barProperty.getTotalTicks();
     }
     return total;
 }
 
-int SequencerGrid::getBarFromTick(int tick, const std::vector<BarProperties>& timeSignatures)
+int SequencerGrid::getBarFromTick(int tick, const std::vector<BarProperties>& barProperties)
 {
     int currentTick = 0;
-    for (int bar = 0; bar < timeSignatures.size(); ++bar)
+    for (int bar = 0; bar < barProperties.size(); ++bar)
     {
-        int barTicks = timeSignatures[bar].getTotalTicks();
+        int barTicks = barProperties[bar].getTotalTicks();
         if (tick < currentTick + barTicks)
             return bar;
         currentTick += barTicks;
     }
-    return timeSignatures.size() - 1;
+    return barProperties.size() - 1;
 }
 
 int SequencerGrid::getTickInBar(int tick) const
@@ -1111,7 +1047,7 @@ int SequencerGrid::getTickInBar(int tick) const
     int currentTick = 0;
     for (int bar = 0; bar < numBars; ++bar)
     {
-        int barTicks = timeSignatures[bar].getTotalTicks();
+        int barTicks = barProperties[bar].getTotalTicks();
         if (tick < currentTick + barTicks)
             return tick - currentTick;
         currentTick += barTicks;
@@ -1125,8 +1061,8 @@ int SequencerGrid::tickToX(int tick) const
     int currentTick = 0;
     
     // 各小節を順に処理
-    for (int bar = 0; bar < timeSignatures.size(); ++bar) {
-        int barTicks = timeSignatures[bar].getTotalTicks();
+    for (int bar = 0; bar < barProperties.size(); ++bar) {
+        int barTicks = barProperties[bar].getTotalTicks();
         
         // tickがこの小節内にある場合
         if (tick < currentTick + barTicks) {
@@ -1173,15 +1109,15 @@ void SequencerGrid::GridContent::paint(juce::Graphics& g)
 
     // 小節ごとの基準ピッチに基づいて行の背景色を描画
     int currentBarStartTick = 0;
-    for (int barIndex = 0; barIndex < timeSignatures.size(); ++barIndex)
+    for (int barIndex = 0; barIndex < barProperties.size(); ++barIndex)
     {
         // 小節の範囲を計算
-        int barTicks = timeSignatures[barIndex].getTotalTicks();
+        int barTicks = barProperties[barIndex].getTotalTicks();
         int barStartX = static_cast<int>(currentBarStartTick * pixelsPerTick + 0.5f);
         int barWidth = static_cast<int>(barTicks * pixelsPerTick + 0.5f);
         
         // 基準ピッチを取得
-        int basePitch = timeSignatures[barIndex].basePitch;
+        int basePitch = barProperties[barIndex].basePitch;
         
         // 各音程の行に色をつける
         for (int note = 0; note < TOTAL_NOTES; ++note)
@@ -1311,8 +1247,8 @@ void SequencerGrid::GridContent::paint(juce::Graphics& g)
             
             // 各小節の開始位置と現在のtickPos位置を比較して、正確な小節インデックスを特定する
             int barStartTick = 0;
-            for (int b = 0; b < timeSignatures.size(); ++b) {
-                int nextBarStartTick = barStartTick + timeSignatures[b].getTotalTicks();
+            for (int b = 0; b < barProperties.size(); ++b) {
+                int nextBarStartTick = barStartTick + barProperties[b].getTotalTicks();
                 // 許容誤差を持って比較（浮動小数点の丸め誤差対策）
                 const float epsilon = 0.5f;
                 if (std::abs(tickPos - barStartTick) < epsilon) {
@@ -1323,7 +1259,7 @@ void SequencerGrid::GridContent::paint(juce::Graphics& g)
             }
             
             // 有効な小節インデックスが見つかった場合のみループマーカーを処理
-            if (barIndex >= 0 && barIndex < timeSignatures.size())
+            if (barIndex >= 0 && barIndex < barProperties.size())
             {
                 // ループマーカーの描画
                 auto it = std::find_if(loopMarkers.begin(), loopMarkers.end(),
@@ -1456,14 +1392,14 @@ void SequencerGrid::GridContent::paint(juce::Graphics& g)
     {
         // 現在の小節のイベントを探して表示
         int displayBarIndex = currentBarIndex;
-        if (displayBarIndex >= 0 && displayBarIndex < timeSignatures.size())
+        if (displayBarIndex >= 0 && displayBarIndex < barProperties.size())
         {
             // 現在の小節の開始位置と長さを計算
             int barStartTick = 0;
             for (int i = 0; i < displayBarIndex; ++i) {
-                barStartTick += timeSignatures[i].getTotalTicks();
+                barStartTick += barProperties[i].getTotalTicks();
             }
-            int barTicks = timeSignatures[displayBarIndex].getTotalTicks();
+            int barTicks = barProperties[displayBarIndex].getTotalTicks();
             
             // 現在の小節を背景色で表示
             int xPos = static_cast<int>(barStartTick * pixelsPerTick + 0.5f);
@@ -1479,11 +1415,11 @@ void SequencerGrid::GridContent::paint(juce::Graphics& g)
     }
 }
 
-void SequencerGrid::setTimeSignature(int barIndex, const BarProperties& timeSig)
+void SequencerGrid::setTimeSignature(int barIndex, const BarProperties& barProperty)
 {
     if (barIndex >= 0 && barIndex < numBars)
     {
-        timeSignatures[barIndex] = timeSig;
+        barProperties[barIndex] = barProperty;
         totalTicks = getTotalTicks();
         
         // ノートの範囲を調整
@@ -1640,9 +1576,9 @@ void SequencerGrid::clearAllLoopMarkers()
 int SequencerGrid::getTickPositionForBar(int barIndex) const
 {
     int tickPos = 0;
-    for (int i = 0; i < barIndex && i < timeSignatures.size(); ++i)
+    for (int i = 0; i < barIndex && i < barProperties.size(); ++i)
     {
-        tickPos += timeSignatures[i].getTotalTicks();
+        tickPos += barProperties[i].getTotalTicks();
     }
     return tickPos;
 }
@@ -1797,7 +1733,7 @@ void SequencerGrid::setBasePitch(int barIndex, int basePitch)
 {
     if (barIndex >= 0 && barIndex < numBars)
     {
-        timeSignatures[barIndex].basePitch = basePitch;
+        barProperties[barIndex].basePitch = basePitch;
         gridContent.repaint();
     }
 }
@@ -1805,6 +1741,6 @@ void SequencerGrid::setBasePitch(int barIndex, int basePitch)
 int SequencerGrid::getBasePitch(int barIndex) const
 {
     if (barIndex >= 0 && barIndex < numBars)
-        return timeSignatures[barIndex].basePitch;
+        return barProperties[barIndex].basePitch;
     return 0; // Default to C
 }

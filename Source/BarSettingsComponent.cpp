@@ -320,15 +320,15 @@ void BarSettingsComponent::BarSettingsCanvas::BarSettingsPanel::updateSettings()
     isUpdating = true;
     
     // 現在の拍子設定を取得
-    BarProperties timeSig = grid->getTimeSignature(barIndex);
+    BarProperties barProperty = grid->getTimeSignature(barIndex);
     
     // UIに反映
-    numeratorCombo.setSelectedId(timeSig.numerator, juce::dontSendNotification);
+    numeratorCombo.setSelectedId(barProperty.numerator, juce::dontSendNotification);
     
     // 分母値をコンボボックスの適切な項目に設定
     int denominatorValue = 4; // デフォルト値
     
-    switch (static_cast<int>(timeSig.denominator))
+    switch (static_cast<int>(barProperty.denominator))
     {
         case static_cast<int>(TimeSignatureDenominator::HALF_NOTE):
             denominatorValue = 2;
@@ -353,10 +353,10 @@ void BarSettingsComponent::BarSettingsCanvas::BarSettingsPanel::updateSettings()
     denominatorCombo.setSelectedId(denominatorValue, juce::dontSendNotification);
     
     // 分割数
-    subdivisionCombo.setSelectedId(timeSig.subdivisions, juce::dontSendNotification);
+    subdivisionCombo.setSelectedId(barProperty.subdivisions, juce::dontSendNotification);
     
     // 基準ピッチ（Do）
-    notePitchCombo.setSelectedId(timeSig.basePitch + 1, juce::dontSendNotification);
+    notePitchCombo.setSelectedId(barProperty.basePitch + 1, juce::dontSendNotification);
     
     // ループマーカーの状態を更新
     updateLoopCountVisibility();
@@ -447,8 +447,8 @@ void BarSettingsComponent::BarSettingsCanvas::BarSettingsPanel::comboBoxChanged(
     if (comboBox == &denominatorCombo || comboBox == &numeratorCombo || comboBox == &subdivisionCombo)
     {
         // 拍子の分母、分子、または分割数が変更された場合
-        BarProperties timeSig = getTimeSignature();
-        grid->setTimeSignature(barIndex, timeSig);
+        BarProperties barProperty = getTimeSignature();
+        grid->setTimeSignature(barIndex, barProperty);
         
         // ループマーカーの状態を更新する必要がある場合
         updateLoopCountVisibility();

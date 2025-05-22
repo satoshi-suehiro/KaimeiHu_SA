@@ -101,7 +101,7 @@ public:
     int getNumBars() const { return numBars; }
 
     // 拍子関連のメソッド
-    void setTimeSignature(int barIndex, const BarProperties& timeSig);
+    void setTimeSignature(int barIndex, const BarProperties& barProperty);
     BarProperties getTimeSignature(int barIndex) const;
     int getTotalTicks() const;  // 全小節の総tick数を計算
     
@@ -176,7 +176,7 @@ private:
     {
     public:
         GridContent(std::vector<Note>& notes, int& pos, bool& playing,
-                   const std::vector<BarProperties>& ts,
+                   const std::vector<BarProperties>& barProperties,
                    const std::vector<GridLinePosition>& gridPositions,
                    bool& useCustomPos, int& customPos,
                    const std::vector<PrecalculatedBarEvent>& barEvents,
@@ -184,7 +184,7 @@ private:
                    const std::vector<LoopMarker>& loopMarkers,
                    NotePreview& preview, float& pixelsPerTick)
             : notes(notes), currentPlayTick(pos), isPlaying(playing),
-              timeSignatures(ts), gridLinePositions(gridPositions),
+              barProperties(barProperties), gridLinePositions(gridPositions),
               useCustomPlayPosition(useCustomPos),
               customPlayTick(customPos), precalculatedBarEvents(barEvents),
               currentBarIndex(barIdx), displayPlayTick(displayPos),
@@ -196,7 +196,7 @@ private:
         std::vector<Note>& notes;
         int& currentPlayTick;
         bool& isPlaying;
-        const std::vector<BarProperties>& timeSignatures;
+        const std::vector<BarProperties>& barProperties;
         const std::vector<GridLinePosition>& gridLinePositions;
         bool& useCustomPlayPosition;
         int& customPlayTick;
@@ -219,7 +219,7 @@ private:
     // ノート管理（新しい方式）
     std::vector<Note> notes;                // ノートのリスト
     std::vector<GridLinePosition> gridLinePositions;  // グリッド線のtick位置と種類を保存
-    std::vector<BarProperties> timeSignatures;  // 小節ごとの拍子情報
+    std::vector<BarProperties> barProperties;  // 小節ごとの設定情報
     
     // 再生関連
     int currentPlayTick = 0;
@@ -292,7 +292,7 @@ private:
     void adjustNotesToTotalTicks();       // ノートの長さをtotalTicksに合わせて調整
     
     // 小節関連
-    static int getBarFromTick(int tick, const std::vector<BarProperties>& timeSignatures);
+    static int getBarFromTick(int tick, const std::vector<BarProperties>& barProperties);
     int getTickInBar(int tick) const;
     
     // イベント処理関連
