@@ -323,7 +323,7 @@ void SequencerGrid::createContinuousNotes(int pitch, int startTick, int endTick)
     while (currentTick <= last)
     {
         // 現在のグリッド位置から次のグリッド位置を取得
-        int nextGridPos = findNearestGridPosition(currentTick + 1, true);
+        int nextGridPos = findRightGridPosition(currentTick + 1);
         if (nextGridPos <= currentTick) nextGridPos = currentTick + 1;
         if (nextGridPos > last) nextGridPos = last + 1;
         
@@ -418,47 +418,6 @@ void SequencerGrid::calculateGridLinePositions()
     // 最後の小節の終了位置も追加（小節線）
     gridLinePositions.push_back(GridLinePosition(currentTick, GridLineType::Bar));
     
-}
-
-// 与えられたtickに最も近いグリッド線の位置を返す
-int SequencerGrid::findNearestGridPosition(int tick, bool preferNext) const
-{
-    if (gridLinePositions.empty())
-        return tick;
-    
-    // tick位置が最初のグリッド線より前の場合
-    if (tick < gridLinePositions.front().tick)
-        return gridLinePositions.front().tick;
-    
-    // tick位置が最後のグリッド線より後の場合
-    if (tick > gridLinePositions.back().tick)
-        return gridLinePositions.back().tick;
-    
-    // 二分探索のために比較関数を定義
-    auto compareFunc = [](const GridLinePosition& pos, int tickValue) {
-        return pos.tick < tickValue;
-    };
-    
-    // 二分探索で位置を検索
-    auto it = std::lower_bound(gridLinePositions.begin(), gridLinePositions.end(), tick,
-                              [](const GridLinePosition& pos, int tickValue) {
-                                  return pos.tick < tickValue;
-                              });
-    
-    // ちょうどtickと一致するグリッド線がある場合
-    if (it != gridLinePositions.end() && it->tick == tick)
-        return tick;
-    
-    // 前後のグリッド線を取得
-    int nextPos = (it != gridLinePositions.end()) ? it->tick : gridLinePositions.back().tick;
-    int prevPos = (it != gridLinePositions.begin()) ? (it - 1)->tick : gridLinePositions.front().tick;
-    
-    // preferNextがtrueの場合は次のグリッド線を優先
-    if (preferNext)
-        return nextPos;
-        
-    // 前後どちらが近いかを判断
-    return (tick - prevPos <= nextPos - tick) ? prevPos : nextPos;
 }
 
 void SequencerGrid::setTempo(double newTempo)

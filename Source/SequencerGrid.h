@@ -286,7 +286,6 @@ private:
     
     // グリッド線位置関連
     void calculateGridLinePositions();    // グリッド線の位置を計算
-    int findNearestGridPosition(int tick, bool preferNext = false) const;  // 最寄りのグリッド位置を探す
     int findLeftGridPosition(int tick) const;     // 左側の最も近いグリッド位置を探す
     int findRightGridPosition(int tick) const;    // 右側の最も近いグリッド位置を探す
     void adjustNotesToTotalTicks();       // ノートの長さをtotalTicksに合わせて調整
