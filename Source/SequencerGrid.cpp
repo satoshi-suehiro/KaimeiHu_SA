@@ -780,29 +780,55 @@ void SequencerGrid::timerCallback()
     while (currentEventIndex < precalculatedEvents.size() && 
            precalculatedEvents[currentEventIndex].tick <= currentPlayTick)
     {
-        const auto& event = precalculatedEvents[currentEventIndex];
+        // 同じtickにある全てのノートオフイベントを先に処理
+        int currentTick = precalculatedEvents[currentEventIndex].tick;
         
-        if (onNoteEvent)
+        // 1. まず同じtickのノートオフイベントを処理
+        int tempIndex = currentEventIndex;
+        while (tempIndex < precalculatedEvents.size() && 
+               precalculatedEvents[tempIndex].tick == currentTick)
         {
-            NoteEvent noteEvent = {
-                event.note,
-                event.tick,
-                event.duration,
-                event.isOn
-            };
-            onNoteEvent(noteEvent);
-
-            if (event.isOn)
+            const auto& event = precalculatedEvents[tempIndex];
+            if (!event.isOn && onNoteEvent)
             {
-                activeNotes[event.note] = {event.tick, event.tick + event.duration};
-            }
-            else
-            {
+                NoteEvent noteEvent = {
+                    event.note,
+                    event.tick,
+                    event.duration,
+                    event.isOn
+                };
+                onNoteEvent(noteEvent);
                 activeNotes.erase(event.note);
             }
+            ++tempIndex;
         }
-
-        currentEventIndex++;
+        
+        // 2. 次に同じtickのノートオンイベントを処理
+        tempIndex = currentEventIndex;
+        while (tempIndex < precalculatedEvents.size() && 
+               precalculatedEvents[tempIndex].tick == currentTick)
+        {
+            const auto& event = precalculatedEvents[tempIndex];
+            if (event.isOn && onNoteEvent)
+            {
+                NoteEvent noteEvent = {
+                    event.note,
+                    event.tick,
+                    event.duration,
+                    event.isOn
+                };
+                onNoteEvent(noteEvent);
+                activeNotes[event.note] = {event.tick, event.tick + event.duration};
+            }
+            ++tempIndex;
+        }
+        
+        // 次のtickのイベントに進む
+        while (currentEventIndex < precalculatedEvents.size() && 
+               precalculatedEvents[currentEventIndex].tick == currentTick)
+        {
+            ++currentEventIndex;
+        }
     }
 
     previousTick = currentPlayTick;

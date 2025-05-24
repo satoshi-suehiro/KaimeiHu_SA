@@ -250,6 +250,7 @@ BarSettingsComponent::BarSettingsCanvas::BarSettingsPanel::BarSettingsPanel(Sequ
     
     // 実際のピッチ（計算結果）表示ラベル
     actualPitchLabel.setText("", juce::dontSendNotification);
+    actualPitchLabel.setFont(juce::Font(12.0f));
     addAndMakeVisible(actualPitchLabel);
     
     // ループ回数コンボボックス
