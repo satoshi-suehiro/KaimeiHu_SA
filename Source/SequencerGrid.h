@@ -3,6 +3,7 @@
 #include <juce_gui_extra/juce_gui_extra.h>
 #include "BarProperties.h"
 
+class MainComponent;  // 前方宣言を追加
 class BarSettingsComponent; // Forward declaration
 
 class SequencerGrid : public juce::Component,
@@ -116,11 +117,16 @@ public:
     bool hasLoopMarker(int barIndex) const;
     void clearAllLoopMarkers();
     
-    // 基準ピッチ（Do）操作メソッド
+    // 小節ごとの関係性とベースピッチの操作
+    void setDoRelationId(int barIndex, int relationId);
+    int getDoRelationId(int barIndex) const;
     void setBasePitch(int barIndex, int basePitch);
     int getBasePitch(int barIndex) const;
+    
+    // 全小節のbasePitchの更新
+    void updateAllBarsBasePitch(int globalBasePitch);
 
-    // BarSettingsComponentへの参照を設定
+    // 参照設定
     void setBarSettingsComponent(BarSettingsComponent* barSettings) { barSettingsComponent = barSettings; }
 
     // ノート操作時のコールバック
@@ -140,6 +146,9 @@ public:
     // ズーム関連メソッド
     void setPixelsPerTick(float newValue);
     float getPixelsPerTick() const { return pixelsPerTick; }
+
+    // MainComponentへの参照を設定
+    void setMainComponent(MainComponent* main) { mainComponent = main; }
 
 private:
     // アクティブなノートの情報（再生中）
@@ -299,4 +308,6 @@ private:
     int findNextLoopMarkerTick(int currentTick) const;  // 次のループマーカーを探す
     void processLoopEvents(int currentTick);  // ループイベントを処理
     void precalculateLoopEvents();  // ループイベントを事前計算
+
+    MainComponent* mainComponent = nullptr;  // MainComponentへのポインタ
 };

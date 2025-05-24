@@ -21,15 +21,18 @@ struct BarProperties
     int numerator;                         // Numerator of time signature (beats per bar)
     int subdivisions;                      // Number of subdivisions per beat (1-16)
     int basePitch;                         // Base pitch for 'Do' (0=C, 1=C#/Db, ... 11=B)
+    int doRelationId;                      // ID representing relation to global Do (1-12 for combobox)
 
     BarProperties(TimeSignatureDenominator denom = TimeSignatureDenominator::QUARTER_NOTE,
                  int num = 4,
                  int subdiv = 4,
-                 int base = 0)  // Default 'Do' is set to C
-        : denominator(denom), numerator(num), subdivisions(subdiv), basePitch(base)
+                 int base = 0,
+                 int relation = 1)  // Default relation is 'orig' (no transposition)
+        : denominator(denom), numerator(num), subdivisions(subdiv), basePitch(base), doRelationId(relation)
     {
-        jassert(subdiv >= 1 && subdiv <= 16);  // Subdivision must be between 1-16
-        jassert(base >= 0 && base <= 11);      // Base pitch must be between 0-11 (C-B)
+        jassert(subdiv >= 1 && subdiv <= 16);    // Subdivision must be between 1-16
+        jassert(base >= 0 && base <= 11);        // Base pitch must be between 0-11 (C-B)
+        jassert(relation >= 1 && relation <= 12); // doRelationId must be between 1-12
     }
 
     // Calculate total ticks per bar
@@ -56,4 +59,14 @@ struct BarProperties
         return tickPosition / getTicksPerBeat();
     }
 
+    // Calculate actual basePitch from doRelationId and globalBasePitch
+    static int calculateBasePitch(int globalBasePitch, int relationId)
+    {
+        // Map relationId (1-12) to pitch offset (0-11)
+        const int offsets[] = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11 };
+        int offset = offsets[relationId - 1]; // 配列インデックスは0から始まるため、-1を行う
+        
+        // 計算されたピッチ (0-11の範囲内に収める)
+        return (globalBasePitch + offset) % 12;
+    }
 }; 

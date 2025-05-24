@@ -7,6 +7,8 @@
 #include "BarSettingsComponent.h"
 #include "PitchIndicator.h"
 
+class SequencerGrid;  // 前方宣言を追加
+
 class MainComponent : public juce::Component,
                      private juce::Timer
 {
@@ -34,11 +36,18 @@ public:
     {
         grabKeyboardFocus();
     }
+    
+    // 全体のbasePitchをセットする関数
+    void setGlobalBasePitch(int newBasePitch);
+    
+    // 全体のbasePitchを取得する関数
+    int getGlobalBasePitch() const { return globalBasePitch; }
 
 private:
     void updateMidiOutput();
     void updateBarSettings();
     void updateZoom();
+    void updateAllBarsBasePitch();
 
     std::unique_ptr<SequencerGrid> sequencerGrid;
     std::unique_ptr<BarSettingsComponent> barSettings;
@@ -66,6 +75,11 @@ private:
     juce::Label zoomLabel;
     juce::TextButton zoomInButton;
     juce::TextButton zoomOutButton;
+    
+    // 全体のDo設定用
+    juce::ComboBox globalBasePitchCombo;
+    juce::Label globalBasePitchLabel;
+    int globalBasePitch = 0; // デフォルトはC
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MainComponent)
 };

@@ -1,7 +1,9 @@
 ﻿#include "SequencerGrid.h"
+#include "MainComponent.h"
 #include "KeyConfig.h"
 #include "GridVisualConfig.h"
 #include "BarSettingsComponent.h"
+#include "PitchUtils.h"
 
 SequencerGrid::SequencerGrid(int bars)
     : numBars(bars),
@@ -1702,4 +1704,61 @@ int SequencerGrid::getBasePitch(int barIndex) const
     if (barIndex >= 0 && barIndex < numBars)
         return barProperties[barIndex].basePitch;
     return 0; // Default to C
+}
+
+// 小節ごとの関係性とベースピッチの操作関連の実装を追加
+
+// doRelationIdを設定するメソッド
+void SequencerGrid::setDoRelationId(int barIndex, int relationId)
+{
+    if (barIndex >= 0 && barIndex < numBars)
+    {
+        // 範囲チェック (1-12)
+        if (relationId < 1 || relationId > 12)
+            return;
+            
+        // 現在のBarPropertiesを取得
+        BarProperties barProperty = barProperties[barIndex];
+        
+        // doRelationIdを変更
+        barProperty.doRelationId = relationId;
+        
+        // globalBasePitchからbasePitchを計算
+        int globalBasePitch = 0;
+        if (mainComponent != nullptr)
+        {
+            globalBasePitch = mainComponent->getGlobalBasePitch();
+        }
+        
+        // 新しいbasePitchを計算して設定
+        barProperty.basePitch = BarProperties::calculateBasePitch(globalBasePitch, relationId);
+        
+        // 更新した設定を適用
+        barProperties[barIndex] = barProperty;
+        
+        // グリッドの再描画
+        gridContent.repaint();
+    }
+}
+
+// doRelationIdを取得するメソッド
+int SequencerGrid::getDoRelationId(int barIndex) const
+{
+    if (barIndex >= 0 && barIndex < numBars)
+        return barProperties[barIndex].doRelationId;
+    return 1; // デフォルトは1 (orig)
+}
+
+// 全小節のbasePitchを更新するメソッド
+void SequencerGrid::updateAllBarsBasePitch(int globalBasePitch)
+{
+    // 各小節のdoRelationIdに基づいてbasePitchを再計算
+    for (int barIndex = 0; barIndex < numBars; ++barIndex)
+    {
+        int relationId = barProperties[barIndex].doRelationId;
+        barProperties[barIndex].basePitch = BarProperties::calculateBasePitch(globalBasePitch, relationId);
+    }
+    
+    // グリッドの再描画
+    gridContent.repaint();
 }

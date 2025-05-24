@@ -1,4 +1,5 @@
 ﻿#include "MainComponent.h"
+#include "SequencerGrid.h"
 
 MainComponent::MainComponent()
 {
@@ -6,13 +7,14 @@ MainComponent::MainComponent()
     addAndMakeVisible(sequencerGrid.get());
     sequencerGrid->setWantsKeyboardFocus(true);
     sequencerGrid->grabKeyboardFocus();
+    sequencerGrid->setMainComponent(this);
 
     // ピッチインジケーターを初期化
     pitchIndicator = std::make_unique<PitchIndicator>(sequencerGrid.get());
     addAndMakeVisible(pitchIndicator.get());
 
     // 小節設定コンポーネントを初期化
-    barSettings = std::make_unique<BarSettingsComponent>(sequencerGrid.get());
+    barSettings = std::make_unique<BarSettingsComponent>(sequencerGrid.get(), this);
     addAndMakeVisible(barSettings.get());
     
     // SequencerGridにBarSettingsComponentへの参照を設定
@@ -81,6 +83,19 @@ MainComponent::MainComponent()
     zoomOutButton.setColour(juce::TextButton::buttonColourId, juce::Colours::lightblue);
     zoomOutButton.setColour(juce::TextButton::textColourOffId, juce::Colours::black);
     addAndMakeVisible(zoomOutButton);
+
+    // 全体の基準ピッチコンボボックスの設定
+    static const char* noteNames[] = { "C", "C#/Db", "D", "D#/Eb", "E", "F", "F#/Gb", "G", "G#/Ab", "A", "A#/Bb", "B" };
+    for (int i = 0; i < 12; ++i)
+    {
+        globalBasePitchCombo.addItem(noteNames[i], i + 1);
+    }
+    globalBasePitchCombo.setSelectedId(globalBasePitch + 1, juce::dontSendNotification);
+    addAndMakeVisible(globalBasePitchCombo);
+    
+    globalBasePitchLabel.setText("Global Do", juce::dontSendNotification);
+    // globalBasePitchLabel.attachToComponent(&globalBasePitchCombo, true); // アタッチしない
+    addAndMakeVisible(globalBasePitchLabel);
 
     playButton.setButtonText("Play");
     playButton.setToggleState(false, juce::dontSendNotification);
@@ -204,6 +219,12 @@ MainComponent::MainComponent()
         zoomSlider.setValue(newZoom, juce::sendNotificationAsync);
     };
 
+    // 全体のDoピッチコンボボックスのイベントハンドラ
+    globalBasePitchCombo.onChange = [this]
+    {
+        setGlobalBasePitch(globalBasePitchCombo.getSelectedId() - 1);
+    };
+
     playButton.onClick = [this]
     {
         playButton.setToggleState(!playButton.getToggleState(), juce::dontSendNotification);
@@ -276,6 +297,36 @@ MainComponent::MainComponent()
             c4Y - viewportHalfHeight
         );
     });
+}
+
+void MainComponent::setGlobalBasePitch(int newBasePitch)
+{
+    // 範囲チェック
+    if (newBasePitch < 0 || newBasePitch > 11)
+        return;
+        
+    // 値が変わった場合のみ更新
+    if (globalBasePitch != newBasePitch)
+    {
+        globalBasePitch = newBasePitch;
+        
+        // UIの更新（コンボボックスの値を変更）
+        globalBasePitchCombo.setSelectedId(globalBasePitch + 1, juce::dontSendNotification);
+        
+        // 全小節のbasePitchを更新
+        sequencerGrid->updateAllBarsBasePitch(globalBasePitch);
+        
+        // BarSettingsComponentに通知
+        barSettings->globalBasePitchChanged();
+        
+        // グリッド表示の更新
+        sequencerGrid->repaint();
+    }
+}
+
+void MainComponent::updateAllBarsBasePitch()
+{
+    sequencerGrid->updateAllBarsBasePitch(globalBasePitch);
 }
 
 void MainComponent::timerCallback()
@@ -361,7 +412,7 @@ void MainComponent::resized()
     clearLoopMarkersButton.setBounds(topArea.removeFromLeft(150).reduced(5));
     midiDeviceBox.setBounds(topArea.removeFromLeft(200).reduced(5));
     
-    // 2行目: 小節スライダーとズームコントロール
+    // 2行目: 小節スライダー、ズームコントロール、全体のDo設定
     auto barsArea = topArea2.removeFromLeft(200);
     barsSlider.setBounds(barsArea.withTrimmedLeft(50));
     
@@ -379,9 +430,14 @@ void MainComponent::resized()
     auto zoomButtonArea = zoomArea.removeFromLeft(80);
     zoomOutButton.setBounds(zoomButtonArea.removeFromLeft(30).reduced(5));
     zoomInButton.setBounds(zoomButtonArea.removeFromLeft(30).reduced(5));
+    
+    // 全体のDo設定を2行目の右側に配置
+    auto globalDoArea = topArea2.removeFromLeft(200);
+    globalBasePitchLabel.setBounds(globalDoArea.removeFromLeft(80));
+    globalBasePitchCombo.setBounds(globalDoArea.removeFromLeft(100).reduced(5));
 
     // 小節設定コンポーネントとシーケンサーグリッドを配置
-    auto barSettingsHeight = 180; // 高さを少し小さくして上部に配置
+    auto barSettingsHeight = 240; // 高さを240に増やして4行分表示できるようにする
     barSettings->setBounds(area.removeFromTop(barSettingsHeight));
     
     // ピッチインジケーターの幅を設定

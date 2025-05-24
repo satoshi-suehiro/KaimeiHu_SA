@@ -4,6 +4,7 @@
 #include "BarProperties.h"
 
 class SequencerGrid;
+class MainComponent;
 
 // カスタムLookAndFeel - ボタン用に小さいフォントを提供
 class SmallButtonLookAndFeel : public juce::LookAndFeel_V4
@@ -25,7 +26,7 @@ class BarSettingsComponent : public juce::Component,
                             public juce::ComboBox::Listener
 {
 public:
-    BarSettingsComponent(SequencerGrid* grid);
+    BarSettingsComponent(SequencerGrid* grid, MainComponent* mainComp);
     ~BarSettingsComponent() override;
 
     void paint(juce::Graphics& g) override;
@@ -39,12 +40,15 @@ public:
     
     // Method to update loop iteration count
     void updateLoopIterationCount(int barIndex, int currentIteration, int maxIterations);
+    
+    // 全体のDoが変更されたときに呼び出す
+    void globalBasePitchChanged();
 
     // Canvas component for bar settings
     class BarSettingsCanvas : public juce::Component
     {
     public:
-        BarSettingsCanvas(SequencerGrid* grid);
+        BarSettingsCanvas(SequencerGrid* grid, MainComponent* mainComp);
         ~BarSettingsCanvas() override = default;
 
         void paint(juce::Graphics& g) override;
@@ -54,12 +58,15 @@ public:
         // Method to update loop iteration count
         void updateLoopIterationCount(int barIndex, int currentIteration, int maxIterations);
         
+        // 全体のDoが変更されたときに呼び出す
+        void globalBasePitchChanged();
+        
         // Bar settings panel class - UI for each bar's settings
         class BarSettingsPanel : public juce::Component,
                                 public juce::ComboBox::Listener
         {
         public:
-            BarSettingsPanel(SequencerGrid* grid, int barIndex);
+            BarSettingsPanel(SequencerGrid* grid, MainComponent* mainComp, int barIndex);
             ~BarSettingsPanel() override;
 
             void paint(juce::Graphics& g) override;
@@ -67,6 +74,9 @@ public:
             void updateSettings();
             void updateLoopCountVisibility();
             void updateLoopIterationCount(int currentIteration, int maxIterations);
+            
+            // 実際のbasePitchを更新して表示を反映
+            void updateActualBasePitch();
             
             // Get the current BarProperties for this bar
             BarProperties getTimeSignature() const;
@@ -80,18 +90,20 @@ public:
             void comboBoxChanged(juce::ComboBox* comboBox) override;
             
             SequencerGrid* grid;
+            MainComponent* mainComponent;
             int barIndex;
             
             juce::ComboBox numeratorCombo;      // Time signature numerator (1-64)
             juce::ComboBox denominatorCombo;    // Time signature denominator (2, 4, 8, 16, 32, 64)
             juce::ComboBox subdivisionCombo;    // Division count (1-16)
+            juce::ComboBox doRelationCombo;     // Do relation to global base pitch
             juce::ComboBox loopCountCombo;      // Loop count (0-64)
-            juce::ComboBox notePitchCombo;      // 'Do' note pitch selection
             juce::Label numeratorLabel;
             juce::Label denominatorLabel;
             juce::Label subdivisionLabel;
+            juce::Label doRelationLabel;
+            juce::Label actualPitchLabel;       // 実際の計算されたbasePitchを表示
             juce::Label loopCountLabel;
-            juce::Label notePitchLabel;
             
             // 「Apply to All」ボタン - 後続の小節に設定を適用
             juce::TextButton applyToAllButton;
@@ -107,6 +119,7 @@ public:
         
         juce::OwnedArray<BarSettingsPanel> panels;
         SequencerGrid* grid;
+        MainComponent* mainComponent;
     };
 
 private:
@@ -114,6 +127,7 @@ private:
     void comboBoxChanged(juce::ComboBox* comboBox) override;
     
     SequencerGrid* grid;
+    MainComponent* mainComponent;
     juce::Viewport viewport;
     std::unique_ptr<BarSettingsCanvas> canvas;
 }; 

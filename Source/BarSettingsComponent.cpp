@@ -2,15 +2,16 @@
 #include "SequencerGrid.h"
 #include "GridVisualConfig.h"
 #include "PitchUtils.h"
+#include "MainComponent.h"
 
 //==============================================================================
 // BarSettingsComponent
 //==============================================================================
 
-BarSettingsComponent::BarSettingsComponent(SequencerGrid* g)
-    : grid(g)
+BarSettingsComponent::BarSettingsComponent(SequencerGrid* g, MainComponent* mainComp)
+    : grid(g), mainComponent(mainComp)
 {
-    canvas = std::make_unique<BarSettingsCanvas>(g);
+    canvas = std::make_unique<BarSettingsCanvas>(g, mainComp);
     addAndMakeVisible(viewport);
     viewport.setViewedComponent(canvas.get(), false);
     viewport.setScrollBarsShown(false, false);
@@ -62,12 +63,22 @@ void BarSettingsComponent::comboBoxChanged(juce::ComboBox*)
     // 親クラスからのコンボボックス変更はなし
 }
 
+// 全体のDoが変更されたときの処理
+void BarSettingsComponent::globalBasePitchChanged()
+{
+    // キャンバス内の各パネルに通知
+    if (canvas != nullptr)
+    {
+        canvas->globalBasePitchChanged();
+    }
+}
+
 //==============================================================================
 // BarSettingsCanvas
 //==============================================================================
 
-BarSettingsComponent::BarSettingsCanvas::BarSettingsCanvas(SequencerGrid* g)
-    : grid(g)
+BarSettingsComponent::BarSettingsCanvas::BarSettingsCanvas(SequencerGrid* g, MainComponent* mainComp)
+    : grid(g), mainComponent(mainComp)
 {
     // 小節ごとにパネルを作成
     updateSize();
@@ -112,7 +123,7 @@ void BarSettingsComponent::BarSettingsCanvas::updateSize()
     // 小節数が変わった場合、パネルを追加または削除
     while (panels.size() < numBars)
     {
-        auto panel = new BarSettingsPanel(grid, panels.size());
+        auto panel = new BarSettingsPanel(grid, mainComponent, panels.size());
         panels.add(panel);
         addAndMakeVisible(panel);
     }
@@ -144,15 +155,41 @@ void BarSettingsComponent::BarSettingsCanvas::updateSize()
     }
     
     // キャンバスのサイズを更新（小さくして余白を調整）
-    setSize(totalWidth, 180);
+    setSize(totalWidth, 240); // 高さを240に増やして4行対応
+}
+
+// 全体のDoが変更されたときの処理
+void BarSettingsComponent::BarSettingsCanvas::globalBasePitchChanged()
+{
+    // 各パネルに変更を通知
+    for (auto* panel : panels)
+    {
+        panel->updateActualBasePitch();
+    }
+}
+
+// ループ反復回数を更新
+void BarSettingsComponent::BarSettingsCanvas::updateLoopIterationCount(int barIndex, int currentIteration, int maxIterations)
+{
+    // 該当する小節のパネルを探してループ反復回数を更新
+    for (auto* panel : panels)
+    {
+        if (panel->barIndex == barIndex)
+        {
+            panel->updateLoopIterationCount(currentIteration, maxIterations);
+            panel->repaint();
+            break;
+        }
+    }
 }
 
 //==============================================================================
 // BarSettingsPanel
 //==============================================================================
 
-BarSettingsComponent::BarSettingsCanvas::BarSettingsPanel::BarSettingsPanel(SequencerGrid* g, int index)
+BarSettingsComponent::BarSettingsCanvas::BarSettingsPanel::BarSettingsPanel(SequencerGrid* g, MainComponent* mainComp, int index)
     : grid(g),
+      mainComponent(mainComp),
       barIndex(index)
 {
     // 拍子の分子コンボボックス
@@ -190,20 +227,32 @@ BarSettingsComponent::BarSettingsCanvas::BarSettingsPanel::BarSettingsPanel(Sequ
     subdivisionLabel.attachToComponent(&subdivisionCombo, false);
     addAndMakeVisible(subdivisionLabel);
     
-    // 基準ピッチコンボボックス (Do)
-    static const char* noteNames[] = { "C", "C#/Db", "D", "D#/Eb", "E", "F", "F#/Gb", "G", "G#/Ab", "A", "A#/Bb", "B" };
-    for (int i = 0; i < 12; ++i)
-    {
-        notePitchCombo.addItem(noteNames[i], i + 1);
-    }
-    notePitchCombo.addListener(this);
-    addAndMakeVisible(notePitchCombo);
+    // Doの関係性コンボボックス
+    doRelationCombo.addItem("orig", 1);
+    doRelationCombo.addItem("+b5 (+#7)", 2);
+    doRelationCombo.addItem("+#2 (+b10)", 3);
+    doRelationCombo.addItem("+b3 (+#9)", 4);
+    doRelationCombo.addItem("+#4 (+b8)", 5);
+    doRelationCombo.addItem("+b1 (+#11)", 6);
+    doRelationCombo.addItem("+b6 (+#6)", 7);
+    doRelationCombo.addItem("+#1 (+b11)", 8);
+    doRelationCombo.addItem("+b4 (+#8)", 9);
+    doRelationCombo.addItem("+#3 (+b9)", 10);
+    doRelationCombo.addItem("+b2 (+#10)", 11);
+    doRelationCombo.addItem("+#5 (+b7)", 12);
+    doRelationCombo.addListener(this);
+    addAndMakeVisible(doRelationCombo);
     
-    notePitchLabel.setText("Do", juce::dontSendNotification);
-    notePitchLabel.attachToComponent(&notePitchCombo, false);
-    addAndMakeVisible(notePitchLabel);
+    // Doの関係性ラベル
+    doRelationLabel.setText("Do Relation", juce::dontSendNotification);
+    doRelationLabel.attachToComponent(&doRelationCombo, false);
+    addAndMakeVisible(doRelationLabel);
     
-    // ループ回数コンボボックス（スライダーから変更）
+    // 実際のピッチ（計算結果）表示ラベル
+    actualPitchLabel.setText("", juce::dontSendNotification);
+    addAndMakeVisible(actualPitchLabel);
+    
+    // ループ回数コンボボックス
     loopCountCombo.addItemList({"0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "32", "64"}, 1);
     loopCountCombo.addListener(this);
     loopCountCombo.setEnabled(true); // 有効に変更
@@ -232,15 +281,15 @@ void BarSettingsComponent::BarSettingsCanvas::BarSettingsPanel::paint(juce::Grap
     // 背景
     g.fillAll(juce::Colours::darkgrey.darker(0.2f));
     
-    // 行の高さを計算
-    int rowHeight = getHeight() / 3;
+    // 行の高さを計算（4行に分ける）
+    int rowHeight = getHeight() / 4;
     
     // 1行目に小節番号を表示 - より上部に配置
     g.setColour(juce::Colours::white);
     g.setFont(14.0f);
     g.drawText("Bar " + juce::String(barIndex + 1), 10, 5, 100, rowHeight - 5, juce::Justification::left, false);
     
-    // 3行目にループ回数表示（ループマーカーがある場合のみ）
+    // 4行目にループ回数表示（ループマーカーがある場合のみ）
     if (grid->hasLoopMarker(barIndex) && maxLoopIterations > 0)
     {
         g.setColour(juce::Colours::lightgreen);
@@ -268,18 +317,20 @@ void BarSettingsComponent::BarSettingsCanvas::BarSettingsPanel::paint(juce::Grap
 
 void BarSettingsComponent::BarSettingsCanvas::BarSettingsPanel::resized()
 {
-    // 3行レイアウトの実装
+    // 4行レイアウトの実装
     auto area = getLocalBounds();
     
     // 各行のエリアを確保（行間を広めにとる）
-    auto firstRow = area.removeFromTop(area.getHeight() / 3);    // 1行目: タイトル（小節番号）
-    auto secondRow = area.removeFromTop(area.getHeight() / 2);   // 2行目: Beat, Note, Division
-    auto thirdRow = area;                                        // 3行目: Do, ループカウント設定
+    auto firstRow = area.removeFromTop(area.getHeight() / 4);    // 1行目: タイトル（小節番号）
+    auto secondRow = area.removeFromTop(area.getHeight() / 3);   // 2行目: Beat, Note, Division
+    auto thirdRow = area.removeFromTop(area.getHeight() / 2);    // 3行目: Do Relation, Actual Pitch
+    auto fourthRow = area;                                       // 4行目: ループカウント設定
 
     // 行の余白を設定
     firstRow.reduce(2, 10);
     secondRow.reduce(2, 12);
     thirdRow.reduce(2, 12);
+    fourthRow.reduce(2, 12);
     
     // 各コントロールの幅を計算
     int controlWidth = juce::jmin(70, secondRow.getWidth() / 3);
@@ -304,14 +355,19 @@ void BarSettingsComponent::BarSettingsCanvas::BarSettingsPanel::resized()
     applyToAllButton.setBounds(firstRow.getX() + titleLabelWidth + spacing, firstRow.getY() + 2, 
                               applyButtonWidth, firstRow.getHeight() - 16);
     
-    // 3行目: Doコンボボックスを左側に配置
-    notePitchCombo.setBounds(thirdRow.getX() + leftMargin, thirdRow.getY(), controlWidth, thirdRow.getHeight() - 12);
+    // 3行目: Doの関係性コンボボックス
+    int doRelationWidth = juce::jmin(120, thirdRow.getWidth() / 2);
+    doRelationCombo.setBounds(thirdRow.getX() + leftMargin, thirdRow.getY(), doRelationWidth, thirdRow.getHeight() - 12);
     
-    // ループマーカーがある場合
+    // 3行目: 実際のピッチ表示ラベル（Doの関係性の右側）
+    int labelWidth = 100;
+    actualPitchLabel.setBounds(thirdRow.getX() + leftMargin + doRelationWidth + spacing, thirdRow.getY(), 
+                              labelWidth, thirdRow.getHeight() - 12);
+    
+    // 4行目: ループカウント設定
     if (grid->hasLoopMarker(barIndex))
     {
-        // 3行目: ループカウント設定（Do選択の右側）
-        loopCountCombo.setBounds(thirdRow.getX() + leftMargin + controlWidth + spacing, thirdRow.getY(), controlWidth, thirdRow.getHeight() - 12);
+        loopCountCombo.setBounds(fourthRow.getX() + leftMargin, fourthRow.getY(), controlWidth, fourthRow.getHeight() - 12);
     }
 }
 
@@ -355,13 +411,27 @@ void BarSettingsComponent::BarSettingsCanvas::BarSettingsPanel::updateSettings()
     // 分割数
     subdivisionCombo.setSelectedId(barProperty.subdivisions, juce::dontSendNotification);
     
-    // 基準ピッチ（Do）
-    notePitchCombo.setSelectedId(barProperty.basePitch + 1, juce::dontSendNotification);
+    // Doの関係性
+    doRelationCombo.setSelectedId(barProperty.doRelationId, juce::dontSendNotification);
+    
+    // 実際のbasePitchを表示
+    updateActualBasePitch();
     
     // ループマーカーの状態を更新
     updateLoopCountVisibility();
     
     isUpdating = false;
+}
+
+// 実際のbasePitchを更新して表示
+void BarSettingsComponent::BarSettingsCanvas::BarSettingsPanel::updateActualBasePitch()
+{
+    // 現在の小節のbasePitchを取得
+    int basePitch = grid->getBasePitch(barIndex);
+    static const char* noteNames[] = { "C", "C#/Db", "D", "D#/Eb", "E", "F", "F#/Gb", "G", "G#/Ab", "A", "A#/Bb", "B" };
+    
+    // ピッチ名を表示
+    actualPitchLabel.setText("Do = " + juce::String(noteNames[basePitch]), juce::dontSendNotification);
 }
 
 void BarSettingsComponent::BarSettingsCanvas::BarSettingsPanel::updateLoopCountVisibility()
@@ -410,7 +480,10 @@ BarProperties BarSettingsComponent::BarSettingsCanvas::BarSettingsPanel::getTime
     // 現在のUI値からBarPropertiesを構築
     int num = numeratorCombo.getSelectedId();
     int subdiv = subdivisionCombo.getSelectedId();
-    int basePitch = notePitchCombo.getSelectedId() - 1; // 0-11の範囲に変換
+    int doRelationId = doRelationCombo.getSelectedId();
+    
+    // 現在の小節のbasePitchを取得（直接変更しない）
+    int basePitch = grid->getBasePitch(barIndex);
     
     TimeSignatureDenominator denom;
     switch (denominatorCombo.getSelectedId())
@@ -436,7 +509,7 @@ BarProperties BarSettingsComponent::BarSettingsCanvas::BarSettingsPanel::getTime
             break;
     }
     
-    return BarProperties(denom, num, subdiv, basePitch);
+    return BarProperties(denom, num, subdiv, basePitch, doRelationId);
 }
 
 void BarSettingsComponent::BarSettingsCanvas::BarSettingsPanel::comboBoxChanged(juce::ComboBox* comboBox)
@@ -462,11 +535,14 @@ void BarSettingsComponent::BarSettingsCanvas::BarSettingsPanel::comboBoxChanged(
             parentCanvas->repaint();
         }
     }
-    else if (comboBox == &notePitchCombo)
+    else if (comboBox == &doRelationCombo)
     {
-        // 基準ピッチ（Do）が変更された場合
-        int selectedPitchClass = notePitchCombo.getSelectedId() - 1;
-        grid->setBasePitch(barIndex, selectedPitchClass);
+        // Doの関係性が変更された場合
+        int relationId = doRelationCombo.getSelectedId();
+        grid->setDoRelationId(barIndex, relationId);
+        
+        // 実際のbasePitchを更新表示
+        updateActualBasePitch();
         
         // グリッドの再描画
         grid->repaint();
@@ -545,20 +621,6 @@ void BarSettingsComponent::updateLoopIterationCount(int barIndex, int currentIte
     if (canvas != nullptr)
     {
         canvas->updateLoopIterationCount(barIndex, currentIteration, maxIterations);
-    }
-}
-
-void BarSettingsComponent::BarSettingsCanvas::updateLoopIterationCount(int barIndex, int currentIteration, int maxIterations)
-{
-    // 該当する小節のパネルを探してループ反復回数を更新
-    for (auto* panel : panels)
-    {
-        if (panel->barIndex == barIndex)
-        {
-            panel->updateLoopIterationCount(currentIteration, maxIterations);
-            panel->repaint();
-            break;
-        }
     }
 }
 
