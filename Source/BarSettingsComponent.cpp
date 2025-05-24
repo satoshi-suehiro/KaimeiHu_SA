@@ -361,7 +361,8 @@ void BarSettingsComponent::BarSettingsCanvas::BarSettingsPanel::resized()
     doRelationCombo.setBounds(thirdRow.getX() + leftMargin, thirdRow.getY(), doRelationWidth, thirdRow.getHeight() - 12);
     
     // 3行目: 実際のピッチ表示ラベル（Doの関係性の右側）
-    int labelWidth = 150;
+    int labelWidth = 170;
+    actualPitchLabel.setFont(juce::Font(16.0f)); // フォントサイズを16ptに設定
     actualPitchLabel.setBounds(thirdRow.getX() + leftMargin + doRelationWidth + spacing, thirdRow.getY(), 
                               labelWidth, thirdRow.getHeight() - 12);
     
