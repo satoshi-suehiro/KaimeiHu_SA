@@ -360,7 +360,7 @@ void BarSettingsComponent::BarSettingsCanvas::BarSettingsPanel::resized()
     doRelationCombo.setBounds(thirdRow.getX() + leftMargin, thirdRow.getY(), doRelationWidth, thirdRow.getHeight() - 12);
     
     // 3行目: 実際のピッチ表示ラベル（Doの関係性の右側）
-    int labelWidth = 100;
+    int labelWidth = 150;
     actualPitchLabel.setBounds(thirdRow.getX() + leftMargin + doRelationWidth + spacing, thirdRow.getY(), 
                               labelWidth, thirdRow.getHeight() - 12);
     
@@ -429,9 +429,45 @@ void BarSettingsComponent::BarSettingsCanvas::BarSettingsPanel::updateActualBase
     // 現在の小節のbasePitchを取得
     int basePitch = grid->getBasePitch(barIndex);
     static const char* noteNames[] = { "C", "C#/Db", "D", "D#/Eb", "E", "F", "F#/Gb", "G", "G#/Ab", "A", "A#/Bb", "B" };
+
+    juce::String displayText = "";
+
+    // 前の小節のbasePitchとの差を計算（最初の小節以外）
+    if (barIndex > 0)
+    {
+        int prevBasePitch = grid->getBasePitch(barIndex - 1);
+        if (prevBasePitch != basePitch)
+        {
+            // 差分を計算（0-11の範囲に正規化）
+            int diff = (basePitch - prevBasePitch + 12) % 12;
+            
+            // 関係性の表を定義
+            static const char* relations[] = {
+                "",     // 0（差がない場合は表示しない）
+                "+b5 (+#7)",
+                "+#2 (+b10)",
+                "+b3 (+#9)",
+                "+#4 (+b8)",
+                "+b1 (+#11)",
+                "+b6 (+#6)",
+                "+#1 (+b11)",
+                "+b4 (+#8)",
+                "+#3 (+b9)",
+                "+b2 (+#10)",
+                "+#5 (+b7)"
+            };
+            
+            // 差分が0でない場合のみ関係性を表示
+            if (diff > 0) {
+                displayText += juce::String(relations[diff]) + "    ";
+            }
+        }
+    }
+
+    // 基本のピッチ名を表示
+    displayText += "Do = " + juce::String(noteNames[basePitch]);
     
-    // ピッチ名を表示
-    actualPitchLabel.setText("Do = " + juce::String(noteNames[basePitch]), juce::dontSendNotification);
+    actualPitchLabel.setText(displayText, juce::dontSendNotification);
 }
 
 void BarSettingsComponent::BarSettingsCanvas::BarSettingsPanel::updateLoopCountVisibility()
