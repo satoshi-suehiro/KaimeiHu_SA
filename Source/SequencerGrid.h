@@ -173,6 +173,7 @@ public:
     void toggleNoteKaimei(Note& note);                             // 指定ノートの階名候補を切り替え
     void toggleNoteKaimeiAtPosition(int tick, int pitch);          // 位置指定でノートの階名候補を切り替え
     void showAlternativeKaimeiSelector(int tick, int pitch);       // 第二階名選択UIを表示
+    void closeCurrentKaimeiSelector();                             // 現在の第二階名選択UIを閉じる
 
     // 参照設定
     void setBarSettingsComponent(BarSettingsComponent* barSettings) { barSettingsComponent = barSettings; }
@@ -358,7 +359,7 @@ private:
     
     // UIコンポーネント間通信用
     BarSettingsComponent* barSettingsComponent = nullptr;
-
+    
     // ユーティリティメソッド
     void updateGridSize();
     void updateTimerInterval();
@@ -445,4 +446,7 @@ private:
         
         JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(AlternativeKaimeiSelector)
     };
+
+    // 第二階名選択ポップアップの管理
+    AlternativeKaimeiSelector* currentKaimeiSelector = nullptr;
 };

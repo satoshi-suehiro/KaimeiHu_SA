@@ -35,6 +35,9 @@ SequencerGrid::SequencerGrid(int bars)
 
 SequencerGrid::~SequencerGrid()
 {
+    // 現在のポップアップをクリーンアップ
+    closeCurrentKaimeiSelector();
+    
     stopTimer();
 }
 
@@ -1999,8 +2002,11 @@ void SequencerGrid::showAlternativeKaimeiSelector(int tick, int pitch)
     
     if (noteFound)
     {
+        // 既存のポップアップがあれば閉じる
+        closeCurrentKaimeiSelector();
+        
         // 第二階名選択ポップアップを表示
-        auto selector = std::make_unique<AlternativeKaimeiSelector>(this, tick, pitch);
+        currentKaimeiSelector = new AlternativeKaimeiSelector(this, tick, pitch);
         
         // GridContent内での座標を計算
         int gridX = tickToX(tick);
@@ -2030,15 +2036,11 @@ void SequencerGrid::showAlternativeKaimeiSelector(int tick, int pitch)
         if (y < 0)
             y = 0;
         
-        selector->setBounds(x, y, popupWidth, popupHeight);
-        addAndMakeVisible(selector.get());
+        currentKaimeiSelector->setBounds(x, y, popupWidth, popupHeight);
+        addAndMakeVisible(currentKaimeiSelector);
         
         // ポップアップを前面に表示
-        selector->toFront(true);
-        
-        // メモリ管理のため、ポップアップを一時的に保持
-        // 実際の実装では、適切なライフサイクル管理が必要
-        selector.release(); // 一時的な解決策
+        currentKaimeiSelector->toFront(true);
     }
 }
 
@@ -2198,7 +2200,17 @@ void SequencerGrid::AlternativeKaimeiSelector::buttonClicked(juce::Button* butto
         }
     }
     
-    // ポップアップを閉じる
-    getParentComponent()->removeChildComponent(this);
-    delete this;
+    // ポップアップを閉じる（ownerGridのメソッドを使用）
+    ownerGrid->closeCurrentKaimeiSelector();
+}
+
+// 現在の第二階名選択UIを閉じる
+void SequencerGrid::closeCurrentKaimeiSelector()
+{
+    if (currentKaimeiSelector != nullptr)
+    {
+        removeChildComponent(currentKaimeiSelector);
+        delete currentKaimeiSelector;
+        currentKaimeiSelector = nullptr;
+    }
 }
