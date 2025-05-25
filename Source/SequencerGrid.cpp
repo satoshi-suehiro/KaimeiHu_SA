@@ -1431,11 +1431,8 @@ void SequencerGrid::GridContent::paint(juce::Graphics& g)
         {
             int basePitch = barProperties[barIndex].basePitch;
             
-            // 階名のピッチクラスを計算
-            int kaimeiPitchClass = KaimeiUtils::calculateKaimeiPitchClass(note.pitch, basePitch);
-            
-            // 階名を取得
-            juce::String kaimei = KaimeiUtils::getKaimei(kaimeiPitchClass, note.useSecondaryKaimei ? 1 : 0);
+            // ノートのgetKaimeiメソッドを使用して階名を取得（第二階名も含む）
+            juce::String kaimei = note.getKaimei(basePitch);
             
             // 階名を表示
             g.setColour(juce::Colours::black);
