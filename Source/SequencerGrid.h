@@ -170,6 +170,7 @@ public:
 
     // 階名関連のメソッド
     void updateAllNotesKaimei();                                    // 全ノートの階名を第一候補にリセット
+    void updateNotesKaimeiForBar(int barIndex);                     // 指定小節のノートの階名を第一候補にリセット
     void toggleNoteKaimei(Note& note);                             // 指定ノートの階名候補を切り替え
     void toggleNoteKaimeiAtPosition(int tick, int pitch);          // 位置指定でノートの階名候補を切り替え
     void showAlternativeKaimeiSelector(int tick, int pitch);       // 第二階名選択UIを表示

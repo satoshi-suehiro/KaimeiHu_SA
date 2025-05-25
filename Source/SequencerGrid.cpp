@@ -1532,8 +1532,17 @@ void SequencerGrid::setBarProperties(int barIndex, const BarProperties& barPrope
 {
     if (barIndex >= 0 && barIndex < numBars)
     {
+        // 現在のbasePitchを保存
+        int oldBasePitch = barProperties[barIndex].basePitch;
+        
         barProperties[barIndex] = barProperty;
         totalTicks = getTotalTicks();
+        
+        // basePitchが実際に変更された場合のみ、その小節のノートの階名をリセット
+        if (oldBasePitch != barProperty.basePitch)
+        {
+            updateNotesKaimeiForBar(barIndex);
+        }
         
         // ノートの範囲を調整
         adjustNotesToTotalTicks();
@@ -1846,10 +1855,16 @@ void SequencerGrid::setBasePitch(int barIndex, int basePitch)
 {
     if (barIndex >= 0 && barIndex < numBars)
     {
+        // 現在のbasePitchを保存
+        int oldBasePitch = barProperties[barIndex].basePitch;
+        
         barProperties[barIndex].basePitch = basePitch;
         
-        // 階名を更新（第一候補にリセット）
-        updateAllNotesKaimei();
+        // basePitchが実際に変更された場合のみ、その小節のノートの階名をリセット
+        if (oldBasePitch != basePitch)
+        {
+            updateNotesKaimeiForBar(barIndex);
+        }
         
         gridContent.repaint();
     }
@@ -1876,6 +1891,9 @@ void SequencerGrid::setDoRelationId(int barIndex, int relationId)
         // 現在のBarPropertiesを取得
         BarProperties barProperty = barProperties[barIndex];
         
+        // 現在のbasePitchを保存
+        int oldBasePitch = barProperty.basePitch;
+        
         // doRelationIdを変更
         barProperty.doRelationId = relationId;
         
@@ -1887,13 +1905,17 @@ void SequencerGrid::setDoRelationId(int barIndex, int relationId)
         }
         
         // 新しいbasePitchを計算して設定
-        barProperty.basePitch = BarProperties::calculateBasePitch(globalBasePitch, relationId);
+        int newBasePitch = BarProperties::calculateBasePitch(globalBasePitch, relationId);
+        barProperty.basePitch = newBasePitch;
         
         // 更新した設定を適用
         barProperties[barIndex] = barProperty;
         
-        // 階名を更新
-        updateAllNotesKaimei();
+        // basePitchが実際に変更された場合のみ、その小節のノートの階名をリセット
+        if (oldBasePitch != newBasePitch)
+        {
+            updateNotesKaimeiForBar(barIndex);
+        }
         
         // グリッドの再描画
         gridContent.repaint();
@@ -1914,12 +1936,19 @@ void SequencerGrid::updateAllBarsBasePitch(int globalBasePitch)
     // 各小節のdoRelationIdに基づいてbasePitchを再計算
     for (int barIndex = 0; barIndex < numBars; ++barIndex)
     {
+        // 現在のbasePitchを保存
+        int oldBasePitch = barProperties[barIndex].basePitch;
+        
         int relationId = barProperties[barIndex].doRelationId;
-        barProperties[barIndex].basePitch = BarProperties::calculateBasePitch(globalBasePitch, relationId);
+        int newBasePitch = BarProperties::calculateBasePitch(globalBasePitch, relationId);
+        barProperties[barIndex].basePitch = newBasePitch;
+        
+        // basePitchが実際に変更された場合のみ、その小節のノートの階名をリセット
+        if (oldBasePitch != newBasePitch)
+        {
+            updateNotesKaimeiForBar(barIndex);
+        }
     }
-    
-    // 全ノートの階名を更新（第一候補にリセット）
-    updateAllNotesKaimei();
     
     // グリッドの再描画
     gridContent.repaint();
@@ -1942,6 +1971,27 @@ void SequencerGrid::updateAllNotesKaimei()
     {
         note.useSecondaryKaimei = false;
         note.alternativeKaimei = "";  // 第二階名もリセット
+    }
+}
+
+// 指定小節のノートの階名を第一候補にリセット
+void SequencerGrid::updateNotesKaimeiForBar(int barIndex)
+{
+    if (barIndex < 0 || barIndex >= numBars)
+        return;
+        
+    // 指定小節の開始tickと終了tickを計算
+    int barStartTick = getTickPositionForBar(barIndex);
+    int barEndTick = barStartTick + barProperties[barIndex].getTotalTicks() - 1;
+    
+    for (auto& note : notes)
+    {
+        // ノートが指定小節に含まれるかチェック
+        if (note.startTick >= barStartTick && note.startTick <= barEndTick)
+        {
+            note.useSecondaryKaimei = false;
+            note.alternativeKaimei = "";  // 第二階名もリセット
+        }
     }
 }
 
