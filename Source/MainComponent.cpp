@@ -252,19 +252,34 @@ MainComponent::MainComponent()
         updateBarSettings();
     };
 
+    // チャンネル設定コンポーネントを初期化
+    channelSettings = std::make_unique<ChannelSettingsComponent>();
+    addAndMakeVisible(channelSettings.get());
+    
+    // SequencerGridにチャンネル設定コンポーネントへの参照を設定
+    sequencerGrid->setChannelSettingsComponent(channelSettings.get());
+
     sequencerGrid->onNoteEvent = [this](const SequencerGrid::NoteEvent& event)
     {
         if (midiOutput != nullptr)
         {
+            // チャンネルとベロシティを取得（チャンネルを0ベースに変換）
+            int channel = event.channel;  // 1-16を0-15に変換
+            int velocity = channelSettings->getChannelVelocity(event.channel);
+
             if (event.isOn)
             {
                 // Note Onメッセージを送信
-                midiOutput->sendMessageNow(juce::MidiMessage::noteOn(1, event.pitch, (juce::uint8) 100));
+                midiOutput->sendMessageNow(
+                    juce::MidiMessage::noteOn(channel, event.pitch, (juce::uint8)velocity)
+                );
             }
             else
             {
-                // Note Offメッセージを送信
-                midiOutput->sendMessageNow(juce::MidiMessage::noteOff(1, event.pitch));
+                // Note Offメッセージを送信（ベロシティは0を使用）
+                midiOutput->sendMessageNow(
+                    juce::MidiMessage::noteOff(channel, event.pitch, (juce::uint8)0)
+                );
             }
         }
     };
@@ -436,8 +451,11 @@ void MainComponent::resized()
     globalBasePitchLabel.setBounds(globalDoArea.removeFromLeft(80));
     globalBasePitchCombo.setBounds(globalDoArea.removeFromLeft(100).reduced(5));
 
+    // チャンネル設定コンポーネントを配置（高さ70ピクセル）
+    channelSettings->setBounds(area.removeFromTop(70));
+
     // 小節設定コンポーネントとシーケンサーグリッドを配置
-    auto barSettingsHeight = 240; // 高さを240に増やして4行分表示できるようにする
+    auto barSettingsHeight = 240;
     barSettings->setBounds(area.removeFromTop(barSettingsHeight));
     
     // ピッチインジケーターの幅を設定

@@ -2,6 +2,7 @@
 
 #include <juce_gui_extra/juce_gui_extra.h>
 #include "BarProperties.h"
+#include "ChannelSettingsComponent.h"
 
 class MainComponent;  // 前方宣言を追加
 class BarSettingsComponent; // Forward declaration
@@ -22,9 +23,10 @@ public:
         int startTick;        // 開始位置（tick）
         int endTick;          // 終了位置（tick）
         bool isSelected;      // 選択状態
+        int channel;          // MIDIチャンネル (1-16)
         
-        Note(int p, int start, int end, bool selected = false)
-            : pitch(p), startTick(start), endTick(end), isSelected(selected) {}
+        Note(int p, int start, int end, bool selected = false, int ch = 1)
+            : pitch(p), startTick(start), endTick(end), isSelected(selected), channel(ch) {}
             
         int getDuration() const { return endTick - startTick + 1; }
     };
@@ -35,6 +37,7 @@ public:
         int position;
         int duration;  // 音符の長さ（tick単位）
         bool isOn;
+        int channel;   // MIDIチャンネル (1-16)
     };
 
     // ループマーカーの構造体
@@ -56,6 +59,12 @@ public:
         int startTick;
         int endTick;
         bool isActive;
+        int channel;  // MIDIチャンネル (1-16)
+
+        NotePreview() : pitch(0), startTick(0), endTick(0), isActive(false), channel(1) {}
+        
+        NotePreview(int p, int start, int end, bool active, int ch)
+            : pitch(p), startTick(start), endTick(end), isActive(active), channel(ch) {}
     };
 
     // グリッド線タイプの列挙型
@@ -150,11 +159,36 @@ public:
     // MainComponentへの参照を設定
     void setMainComponent(MainComponent* main) { mainComponent = main; }
 
+    // チャンネル設定コンポーネントへの参照を設定
+    void setChannelSettingsComponent(ChannelSettingsComponent* channelSettings) 
+    { 
+        channelSettingsComponent = channelSettings; 
+    }
+
+    ChannelSettingsComponent* getChannelSettingsComponent() const
+    {
+        return channelSettingsComponent;
+    }
+
+    // チャンネルの色を取得するヘルパーメソッド
+    juce::Colour getChannelColour(int channelNumber) const
+    {
+        if (channelSettingsComponent != nullptr)
+        {
+            return channelSettingsComponent->getChannelProperties(channelNumber).getColour();
+        }
+        return juce::Colours::white; // デフォルトカラー
+    }
+
 private:
     // アクティブなノートの情報（再生中）
     struct ActiveNote {
         int startTick;
         int endTick;
+        int channel;  // MIDIチャンネル (1-16)
+        
+        ActiveNote(int start = 0, int end = 0, int ch = 1)
+            : startTick(start), endTick(end), channel(ch) {}
     };
 
     // ノートイベントの事前計算用構造体
@@ -163,6 +197,7 @@ private:
         int note;           // ノート番号
         int duration;       // 音符の長さ
         bool isOn;          // ノートオン/オフ
+        int channel;        // MIDIチャンネル (1-16)
     };
 
     // 小節変更イベントの事前計算用構造体
@@ -184,38 +219,41 @@ private:
     class GridContent : public juce::Component
     {
     public:
-        GridContent(std::vector<Note>& notes, int& pos, bool& playing,
-                   const std::vector<BarProperties>& barProperties,
-                   const std::vector<GridLinePosition>& gridPositions,
-                   bool& useCustomPos, int& customPos,
-                   const std::vector<PrecalculatedBarEvent>& barEvents,
-                   int& barIdx, int& displayPos, int& loopIterationCount,
-                   const std::vector<LoopMarker>& loopMarkers,
-                   NotePreview& preview, float& pixelsPerTick)
-            : notes(notes), currentPlayTick(pos), isPlaying(playing),
-              barProperties(barProperties), gridLinePositions(gridPositions),
-              useCustomPlayPosition(useCustomPos),
-              customPlayTick(customPos), precalculatedBarEvents(barEvents),
-              currentBarIndex(barIdx), displayPlayTick(displayPos),
-              currentLoopIteration(loopIterationCount), loopMarkers(loopMarkers),
-              currentPreview(preview), pixelsPerTick(pixelsPerTick) {}
+        GridContent(std::vector<Note>& n, int& cpt, bool& ip, std::vector<BarProperties>& bp,
+                   std::vector<GridLinePosition>& glp, bool& ucp, int& ct,
+                   std::vector<PrecalculatedBarEvent>& pbe, int& cbi,
+                   int& dpt, int& cli, std::vector<LoopMarker>& lm,
+                   NotePreview& cp, float& ppt)
+            : notes(n), currentPlayTick(cpt), isPlaying(ip), barProperties(bp),
+              gridLinePositions(glp), useCustomPlayPosition(ucp), customPlayTick(ct),
+              precalculatedBarEvents(pbe), currentBarIndex(cbi),
+              displayPlayTick(dpt), currentLoopIteration(cli), loopMarkers(lm),
+              currentPreview(cp), pixelsPerTick(ppt),
+              ownerGrid(nullptr) // 初期化
+        {
+        }
 
+        void setOwnerGrid(SequencerGrid* owner) { ownerGrid = owner; }
+        
         void paint(juce::Graphics& g) override;
 
+    private:
         std::vector<Note>& notes;
         int& currentPlayTick;
         bool& isPlaying;
-        const std::vector<BarProperties>& barProperties;
-        const std::vector<GridLinePosition>& gridLinePositions;
+        std::vector<BarProperties>& barProperties;
+        std::vector<GridLinePosition>& gridLinePositions;
         bool& useCustomPlayPosition;
         int& customPlayTick;
-        const std::vector<PrecalculatedBarEvent>& precalculatedBarEvents;
+        std::vector<PrecalculatedBarEvent>& precalculatedBarEvents;
         int& currentBarIndex;
         int& displayPlayTick;
         int& currentLoopIteration;
-        const std::vector<LoopMarker>& loopMarkers;
+        std::vector<LoopMarker>& loopMarkers;
         NotePreview& currentPreview;
-        float& pixelsPerTick; // 参照を追加
+        float& pixelsPerTick;
+        
+        SequencerGrid* ownerGrid; // 追加: 所有者への参照
     };
 
     // メンバ変数
@@ -248,7 +286,7 @@ private:
     std::vector<PrecalculatedNoteEvent> precalculatedEvents;  // 事前計算されたイベントリスト
     std::vector<PrecalculatedBarEvent> precalculatedBarEvents;  // 事前計算された小節変更イベントリスト
     int currentBarIndex = 0;         // 現在の小節インデックス
-    std::map<int, ActiveNote> activeNotes;
+    std::map<std::pair<int, int>, ActiveNote> activeNotes;  // キー: (pitch, channel)
     int currentEventIndex = 0;  // 現在処理中のイベントのインデックス
     int currentLoopEventIndex = 0;  // 現在処理中のループイベントのインデックス
     
@@ -277,7 +315,7 @@ private:
     GridContent gridContent;
     
     // ドラッグプレビュー用
-    NotePreview currentPreview = { 0, 0, 0, false };
+    NotePreview currentPreview = { 0, 0, 0, false, 1 };
     
     // UIコンポーネント間通信用
     BarSettingsComponent* barSettingsComponent = nullptr;
@@ -310,4 +348,34 @@ private:
     void precalculateLoopEvents();  // ループイベントを事前計算
 
     MainComponent* mainComponent = nullptr;  // MainComponentへのポインタ
+
+    // チャンネル設定コンポーネントへの参照
+    ChannelSettingsComponent* channelSettingsComponent = nullptr;
+
+    // ノートが編集可能かどうかをチェック
+    bool isNoteEditable(const Note& note) const;
+
+    // ノートの色を取得
+    juce::Colour getNoteColour(const Note& note) const
+    {
+        if (channelSettingsComponent != nullptr)
+        {
+            return channelSettingsComponent->getChannelProperties(note.channel).getColour();
+        }
+        return juce::Colours::white;
+    }
+
+    // 現在選択されているチャンネルを取得
+    int getCurrentChannel() const
+    {
+        return channelSettingsComponent != nullptr ? 
+               channelSettingsComponent->getSelectedChannel() : 1;
+    }
+
+    // 現在のチャンネルのベロシティを取得
+    int getCurrentChannelVelocity() const
+    {
+        return channelSettingsComponent != nullptr ? 
+               channelSettingsComponent->getChannelVelocity(getCurrentChannel()) : 100;
+    }
 };

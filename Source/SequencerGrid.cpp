@@ -12,6 +12,9 @@ SequencerGrid::SequencerGrid(int bars)
                  precalculatedBarEvents, currentBarIndex,
                  displayPlayTick, currentLoopIteration, loopMarkers, currentPreview, pixelsPerTick)
 {
+    // GridContentに所有者を設定
+    gridContent.setOwnerGrid(this);
+    
     // デフォルトの拍子を4/4拍子、4小節に設定
     barProperties.resize(bars, BarProperties());
     
@@ -95,8 +98,12 @@ void SequencerGrid::mouseDown(const juce::MouseEvent& event)
             if (note.pitch == dragStartNote && 
                 (rawTick >= note.startTick && rawTick <= note.endTick))
             {
-                clickedNoteIndex = static_cast<int>(i);
-                break;
+                // 編集可能なチャンネルのノートのみ選択可能
+                if (isNoteEditable(note))
+                {
+                    clickedNoteIndex = static_cast<int>(i);
+                    break;
+                }
             }
         }
 
@@ -120,6 +127,7 @@ void SequencerGrid::mouseDown(const juce::MouseEvent& event)
             currentPreview.startTick = dragStartTick;
             currentPreview.endTick = nextGridPos - 1;
             currentPreview.isActive = true;
+            currentPreview.channel = getCurrentChannel(); // チャンネル情報を追加
         }
 
         gridContent.repaint();
@@ -217,7 +225,7 @@ void SequencerGrid::mouseUp(const juce::MouseEvent& event)
         else
         {
             // ドラッグせずにクリックだけの場合は単一ノートを作成
-            notes.emplace_back(currentPreview.pitch, currentPreview.startTick, currentPreview.endTick);
+            notes.emplace_back(currentPreview.pitch, currentPreview.startTick, currentPreview.endTick, false, getCurrentChannel());
         }
     }
     
@@ -252,7 +260,8 @@ void SequencerGrid::createOrUpdateNote(int pitch, int startTick, int endTick)
     for (size_t i = 0; i < notes.size(); /* インクリメントは中で行う */)
     {
         auto& note = notes[i];
-        if (note.pitch == pitch)
+        // チャンネルとピッチの両方が一致する場合のみ編集可能
+        if (note.pitch == pitch && note.channel == getCurrentChannel())
         {
             // 完全に包含されるノートを削除
             if (first <= note.startTick && last >= note.endTick)
@@ -278,7 +287,7 @@ void SequencerGrid::createOrUpdateNote(int pitch, int startTick, int endTick)
             else if (first > note.startTick && last < note.endTick)
             {
                 // 右側の新しいノートを作成
-                notes.emplace_back(pitch, last + 1, note.endTick, note.isSelected);
+                notes.emplace_back(pitch, last + 1, note.endTick, note.isSelected, note.channel);
                 // 左側のノートを調整
                 note.endTick = first - 1;
                 ++i;
@@ -289,7 +298,7 @@ void SequencerGrid::createOrUpdateNote(int pitch, int startTick, int endTick)
     }
 
     // 新しいノートを追加
-    notes.emplace_back(pitch, first, last);
+    notes.emplace_back(pitch, first, last, false, getCurrentChannel());
 }
 
 void SequencerGrid::createContinuousNotes(int pitch, int startTick, int endTick)
@@ -306,7 +315,8 @@ void SequencerGrid::createContinuousNotes(int pitch, int startTick, int endTick)
     for (size_t i = 0; i < notes.size(); /* インクリメントは中で行う */)
     {
         auto& note = notes[i];
-        if (note.pitch == pitch)
+        // チャンネルとピッチの両方が一致する場合のみ削除可能
+        if (note.pitch == pitch && note.channel == getCurrentChannel())
         {
             // 完全に範囲内にあるか一部重複するノートを削除
             if ((note.startTick >= first && note.startTick <= last) ||
@@ -330,7 +340,7 @@ void SequencerGrid::createContinuousNotes(int pitch, int startTick, int endTick)
         if (nextGridPos > last) nextGridPos = last + 1;
         
         // 連続するノートを作成
-        notes.emplace_back(pitch, currentTick, nextGridPos - 1);
+        notes.emplace_back(pitch, currentTick, nextGridPos - 1, false, getCurrentChannel());
         
         // 次のグリッド位置へ進む
         currentTick = nextGridPos;
@@ -351,10 +361,10 @@ void SequencerGrid::selectNotesInRange(int startTick, int startNote, int endTick
         note.isSelected = false;
     }
 
-    // 選択範囲と重なるノートを選択
+    // 選択範囲と重なるノートを選択（編集可能なチャンネルのノートのみ）
     for (auto& note : notes)
     {
-        if (note.pitch >= minNote && note.pitch <= maxNote)
+        if (isNoteEditable(note) && note.pitch >= minNote && note.pitch <= maxNote)
         {
             // 選択範囲とノートが重なるかをチェック
             bool isOverlapping = (note.startTick <= maxTick && note.endTick >= minTick);
@@ -457,22 +467,24 @@ void SequencerGrid::precalculateEvents()
     for (const auto& note : notes)
     {
         // ノートオンイベントを追加
-        precalculatedEvents.push_back({
+        precalculatedEvents.push_back(PrecalculatedNoteEvent{
             note.startTick,
             note.pitch,
             note.getDuration(),
-            true
+            true,
+            note.channel
         });
-        
-        // ノートオフイベントを追加
+
+        // ノートオフイベントを追加（終了位置の次のtick）
         int endTick = note.endTick;
         if (endTick >= totalTicks)
             endTick = totalTicks - 1;
-        precalculatedEvents.push_back({
+        precalculatedEvents.push_back(PrecalculatedNoteEvent{
             endTick + 1, // 終了位置の次のtick
             note.pitch,
             0,
-            false
+            false,
+            note.channel
         });
     }
 
@@ -523,22 +535,24 @@ void SequencerGrid::startPlayback()
     for (const auto& note : notes)
     {
         // ノートオンイベントを追加
-        precalculatedEvents.push_back({
+        precalculatedEvents.push_back(PrecalculatedNoteEvent{
             note.startTick,
             note.pitch,
             note.getDuration(),
-            true
+            true,
+            note.channel
         });
 
-        // ノートオフイベントを追加
+        // ノートオフイベントを追加（終了位置の次のtick）
         int endTick = note.endTick;
         if (endTick >= totalTicks)
             endTick = totalTicks - 1;
-        precalculatedEvents.push_back({
+        precalculatedEvents.push_back(PrecalculatedNoteEvent{
             endTick + 1, // 終了位置の次のtick
             note.pitch,
             0,
-            false
+            false,
+            note.channel
         });
     }
 
@@ -592,15 +606,18 @@ void SequencerGrid::stopPlayback()
     stopTimer();
     
     // 再生停止時に全てのアクティブなノートをオフにする
-    for (const auto& note : activeNotes)
+    for (const auto& noteEntry : activeNotes)
     {
         if (onNoteEvent)
         {
+            const auto& noteKey = noteEntry.first;  // (pitch, channel)
+            
             NoteEvent noteOff = {
-                note.first,  // ノート番号
-                currentPlayTick,  // 現在の位置
-                0,  // なし
-                false  // ノートオフ
+                noteKey.first,   // ピッチ
+                totalTicks - 1,
+                0,
+                false,
+                noteKey.second   // チャンネル
             };
             onNoteEvent(noteOff);
         }
@@ -716,11 +733,14 @@ void SequencerGrid::timerCallback()
             {
                 if (onNoteEvent)
                 {
+                    const auto& noteKey = note.first;  // (pitch, channel)
+                    
                     NoteEvent noteOff = {
-                        note.first,
+                        noteKey.first,   // ピッチ
                         totalTicks - 1,
                         0,
-                        false
+                        false,
+                        noteKey.second   // チャンネル
                     };
                     onNoteEvent(noteOff);
                 }
@@ -795,10 +815,11 @@ void SequencerGrid::timerCallback()
                     event.note,
                     event.tick,
                     event.duration,
-                    event.isOn
+                    event.isOn,
+                    event.channel  // 保存されたチャンネル情報を使用
                 };
                 onNoteEvent(noteEvent);
-                activeNotes.erase(event.note);
+                activeNotes.erase({event.note, event.channel});  // ピッチとチャンネルの組み合わせで削除
             }
             ++tempIndex;
         }
@@ -815,10 +836,11 @@ void SequencerGrid::timerCallback()
                     event.note,
                     event.tick,
                     event.duration,
-                    event.isOn
+                    event.isOn,
+                    event.channel  // チャンネル情報を追加
                 };
                 onNoteEvent(noteEvent);
-                activeNotes[event.note] = {event.tick, event.tick + event.duration};
+                activeNotes[{event.note, event.channel}] = ActiveNote(event.tick, event.tick + event.duration, event.channel);
             }
             ++tempIndex;
         }
@@ -890,15 +912,18 @@ void SequencerGrid::processLoopEvents(int currentTick)
                 }
                 
                 // アクティブなノートをクリア
-                for (const auto& note : activeNotes)
+                for (const auto& noteEntry : activeNotes)
                 {
                     if (onNoteEvent)
                     {
+                        const auto& noteKey = noteEntry.first;  // (pitch, channel)
+                        
                         NoteEvent noteOff = {
-                            note.first,
+                            noteKey.first,   // ピッチ
                             loopEvent.tick,
                             0,
-                            false
+                            false,
+                            noteKey.second   // チャンネル
                         };
                         onNoteEvent(noteOff);
                     }
@@ -1302,8 +1327,13 @@ void SequencerGrid::GridContent::paint(juce::Graphics& g)
     }
 
     // ノート描画（新しいノート管理方式）
+    // まず選択チャンネル以外のノートを描画
+    int selectedChannel = ownerGrid->getCurrentChannel();
+    
     for (const auto& note : notes)
     {
+        if (note.channel == selectedChannel) continue; // 選択チャンネルは後で描画
+        
         // ノートの位置と大きさを計算
         int noteStartX = static_cast<int>(note.startTick * pixelsPerTick + 0.5f);
         int noteDurationPx = static_cast<int>((note.endTick - note.startTick + 1) * pixelsPerTick + 0.5f);
@@ -1317,13 +1347,48 @@ void SequencerGrid::GridContent::paint(juce::Graphics& g)
             GRID_CELL_SIZE - (rectPadding * 2)
         );
 
-        // ノートの色を設定
-        juce::Colour noteColor(
-            GridVisualConfig::NOTE_COLOR_R,
-            GridVisualConfig::NOTE_COLOR_G,
-            GridVisualConfig::NOTE_COLOR_B,
-            GridVisualConfig::NOTE_COLOR_ALPHA
+        // チャンネルの色を取得
+        jassert(ownerGrid != nullptr); // 所有者は必ず存在する
+        juce::Colour noteColor = ownerGrid->getChannelColour(note.channel);
+
+        if (note.isSelected)
+        {
+            g.setColour(noteColor.brighter(GridVisualConfig::SELECTED_NOTE_BRIGHTNESS));
+        }
+        else
+        {
+            g.setColour(noteColor);
+        }
+        g.fillRect(noteRect);
+
+        if (note.isSelected)
+        {
+            g.setColour(noteColor.darker(GridVisualConfig::SELECTED_NOTE_BORDER_DARKNESS));
+            g.drawRect(noteRect, GridVisualConfig::SELECTED_NOTE_BORDER_THICKNESS);
+        }
+    }
+    
+    // 次に選択チャンネルのノートを描画（最前面）
+    for (const auto& note : notes)
+    {
+        if (note.channel != selectedChannel) continue; // 選択チャンネルのみ描画
+        
+        // ノートの位置と大きさを計算
+        int noteStartX = static_cast<int>(note.startTick * pixelsPerTick + 0.5f);
+        int noteDurationPx = static_cast<int>((note.endTick - note.startTick + 1) * pixelsPerTick + 0.5f);
+        
+        // ノートの描画範囲を調整
+        int rectPadding = 1;
+        juce::Rectangle<int> noteRect(
+            noteStartX + rectPadding,
+            (TOTAL_NOTES - 1 - note.pitch) * GRID_CELL_SIZE + rectPadding,
+            noteDurationPx - (rectPadding * 2),
+            GRID_CELL_SIZE - (rectPadding * 2)
         );
+
+        // チャンネルの色を取得
+        jassert(ownerGrid != nullptr); // 所有者は必ず存在する
+        juce::Colour noteColor = ownerGrid->getChannelColour(note.channel);
 
         if (note.isSelected)
         {
@@ -1358,19 +1423,15 @@ void SequencerGrid::GridContent::paint(juce::Graphics& g)
             GRID_CELL_SIZE - (rectPadding * 2)
         );
 
-        // プレビューノートの色を設定（通常のノートより半透明に）
-        juce::Colour previewColor(
-            GridVisualConfig::NOTE_COLOR_R,
-            GridVisualConfig::NOTE_COLOR_G,
-            GridVisualConfig::NOTE_COLOR_B,
-            GridVisualConfig::NOTE_COLOR_ALPHA * 0.7f
-        );
+        // チャンネルの色を取得
+        jassert(ownerGrid != nullptr); // 所有者は必ず存在する
+        juce::Colour previewColor = ownerGrid->getChannelColour(currentPreview.channel).withAlpha(0.7f);
         
         g.setColour(previewColor);
         g.fillRect(noteRect);
         
         // 枠線を描画
-        g.setColour(previewColor.darker(0.3f).withAlpha(0.7f));
+        g.setColour(previewColor.darker(0.3f));
         g.drawRect(noteRect, 1.5f);
     }
 
@@ -1787,4 +1848,12 @@ void SequencerGrid::updateAllBarsBasePitch(int globalBasePitch)
     
     // グリッドの再描画
     gridContent.repaint();
+}
+
+bool SequencerGrid::isNoteEditable(const Note& note) const
+{
+    if (channelSettingsComponent == nullptr)
+        return true;
+        
+    return note.channel == channelSettingsComponent->getSelectedChannel();
 }

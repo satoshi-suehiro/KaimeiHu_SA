@@ -6,6 +6,7 @@
 #include "BarProperties.h"
 #include "BarSettingsComponent.h"
 #include "PitchIndicator.h"
+#include "ChannelSettingsComponent.h"
 
 class SequencerGrid;  // 前方宣言を追加
 
@@ -80,6 +81,9 @@ private:
     juce::ComboBox globalBasePitchCombo;
     juce::Label globalBasePitchLabel;
     int globalBasePitch = 0; // デフォルトはC
+
+    // チャンネル設定コンポーネント
+    std::unique_ptr<ChannelSettingsComponent> channelSettings;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MainComponent)
 };
