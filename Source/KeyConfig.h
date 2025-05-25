@@ -17,6 +17,9 @@ namespace KeyConfig
     // 連続入力モードのキー設定
     static constexpr char KEY_CONTINUOUS_INPUT = 'c';
 
+    // 階名切り替え用のキー設定
+    static constexpr char KEY_TOGGLE_KAIMEI = 'e';
+
     // 選択したノート削除
     static constexpr int KEY_DELETE_NOTES = KeyCodes::BACKSPACE;
 } 

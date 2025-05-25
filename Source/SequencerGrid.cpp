@@ -4,6 +4,7 @@
 #include "GridVisualConfig.h"
 #include "BarSettingsComponent.h"
 #include "PitchUtils.h"
+#include "KaimeiUtils.h"
 
 SequencerGrid::SequencerGrid(int bars)
     : numBars(bars),
@@ -75,6 +76,18 @@ void SequencerGrid::mouseDown(const juce::MouseEvent& event)
             int bar = getBarFromTick(dragStartTick, barProperties);
             toggleLoopMarker(bar);
             gridContent.repaint();
+            return;
+        }
+    }
+
+    // 階名切り替えキーが押されている場合
+    if (juce::KeyPress::isKeyCurrentlyDown(KeyConfig::KEY_TOGGLE_KAIMEI))
+    {
+        if (dragStartTick >= 0 && dragStartTick < totalTicks &&
+            dragStartNote >= 0 && dragStartNote < TOTAL_NOTES)
+        {
+            // クリックした位置のノートの階名を切り替え
+            toggleNoteKaimeiAtPosition(rawTick, rawNote);
             return;
         }
     }
@@ -1383,6 +1396,46 @@ void SequencerGrid::GridContent::paint(juce::Graphics& g)
         }
     }
     
+    // 階名表示
+    for (const auto& note : notes)
+    {
+        // ノートの位置と大きさを計算
+        int noteStartX = static_cast<int>(note.startTick * pixelsPerTick + 0.5f);
+        int noteDurationPx = static_cast<int>((note.endTick - note.startTick + 1) * pixelsPerTick + 0.5f);
+        
+        // ノートの描画範囲を調整
+        int rectPadding = 1;
+        juce::Rectangle<int> noteRect(
+            noteStartX + rectPadding,
+            (TOTAL_NOTES - 1 - note.pitch) * GRID_CELL_SIZE + rectPadding,
+            noteDurationPx - (rectPadding * 2),
+            GRID_CELL_SIZE - (rectPadding * 2)
+        );
+
+        // そのノートが属する小節のbasePitchを取得
+        int barIndex = ownerGrid->getBarFromTick(note.startTick, barProperties);
+        if (barIndex >= 0 && barIndex < barProperties.size())
+        {
+            int basePitch = barProperties[barIndex].basePitch;
+            
+            // 階名のピッチクラスを計算
+            int kaimeiPitchClass = KaimeiUtils::calculateKaimeiPitchClass(note.pitch, basePitch);
+            
+            // 階名を取得
+            juce::String kaimei = KaimeiUtils::getKaimei(kaimeiPitchClass, note.useSecondaryKaimei ? 1 : 0);
+            
+            // 階名を表示
+            g.setColour(juce::Colours::black);
+            g.setFont(12.0f);
+            
+            // ノートの中央に階名を描画
+            int textX = noteRect.getCentreX();
+            int textY = noteRect.getCentreY();
+            
+            g.drawText(kaimei, textX - 10, textY - 6, 20, 12, juce::Justification::centred);
+        }
+    }
+    
     // プレビューの描画
     if (currentPreview.isActive)
     {
@@ -1799,6 +1852,9 @@ void SequencerGrid::setDoRelationId(int barIndex, int relationId)
         // 更新した設定を適用
         barProperties[barIndex] = barProperty;
         
+        // 階名を更新
+        updateAllNotesKaimei();
+        
         // グリッドの再描画
         gridContent.repaint();
     }
@@ -1822,6 +1878,9 @@ void SequencerGrid::updateAllBarsBasePitch(int globalBasePitch)
         barProperties[barIndex].basePitch = BarProperties::calculateBasePitch(globalBasePitch, relationId);
     }
     
+    // 全ノートの階名を更新（第一候補にリセット）
+    updateAllNotesKaimei();
+    
     // グリッドの再描画
     gridContent.repaint();
 }
@@ -1832,4 +1891,51 @@ bool SequencerGrid::isNoteEditable(const Note& note) const
         return true;
         
     return note.channel == channelSettingsComponent->getSelectedChannel();
+}
+
+// 階名関連のメソッドの実装
+
+// 全ノートの階名を第一候補にリセット
+void SequencerGrid::updateAllNotesKaimei()
+{
+    for (auto& note : notes)
+    {
+        note.useSecondaryKaimei = false;
+    }
+}
+
+// 指定ノートの階名候補を切り替え
+void SequencerGrid::toggleNoteKaimei(Note& note)
+{
+    // ノートが属する小節のbasePitchを取得
+    int barIndex = getBarFromTick(note.startTick, barProperties);
+    if (barIndex >= 0 && barIndex < barProperties.size())
+    {
+        int basePitch = barProperties[barIndex].basePitch;
+        int kaimeiPitchClass = KaimeiUtils::calculateKaimeiPitchClass(note.pitch, basePitch);
+        
+        if (KaimeiUtils::hasMultipleCandidates(kaimeiPitchClass))
+        {
+            note.useSecondaryKaimei = !note.useSecondaryKaimei;
+            gridContent.repaint();
+        }
+    }
+}
+
+// 位置指定でノートの階名候補を切り替え
+void SequencerGrid::toggleNoteKaimeiAtPosition(int tick, int pitch)
+{
+    int currentChannel = getCurrentChannel();
+    
+    for (auto& note : notes)
+    {
+        if (note.pitch == pitch && 
+            tick >= note.startTick && 
+            tick <= note.endTick &&
+            note.channel == currentChannel)  // 現在選択されているチャンネルのノートのみ
+        {
+            toggleNoteKaimei(note);
+            break; // 最初に見つかったノートのみ切り替え
+        }
+    }
 }

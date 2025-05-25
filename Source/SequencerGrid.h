@@ -1,8 +1,14 @@
 ﻿#pragma once
 
 #include <juce_gui_extra/juce_gui_extra.h>
+#include <juce_gui_basics/juce_gui_basics.h>
+#include <juce_audio_basics/juce_audio_basics.h>
+#include <vector>
+#include <memory>
 #include "BarProperties.h"
 #include "ChannelSettingsComponent.h"
+#include "KeyConfig.h"
+#include "KaimeiUtils.h"
 
 class MainComponent;  // 前方宣言を追加
 class BarSettingsComponent; // Forward declaration
@@ -24,11 +30,29 @@ public:
         int endTick;          // 終了位置（tick）
         bool isSelected;      // 選択状態
         int channel;          // MIDIチャンネル (1-16)
+        bool useSecondaryKaimei; // 階名の第二候補を使用するかどうか
         
         Note(int p, int start, int end, bool selected = false, int ch = 1)
-            : pitch(p), startTick(start), endTick(end), isSelected(selected), channel(ch) {}
+            : pitch(p), startTick(start), endTick(end), isSelected(selected), channel(ch), useSecondaryKaimei(false) {}
             
         int getDuration() const { return endTick - startTick + 1; }
+        
+        // 階名を取得するメソッド
+        juce::String getKaimei(int basePitch) const
+        {
+            int kaimeiPitchClass = KaimeiUtils::calculateKaimeiPitchClass(pitch, basePitch);
+            return KaimeiUtils::getKaimei(kaimeiPitchClass, useSecondaryKaimei ? 1 : 0);
+        }
+        
+        // 階名候補を切り替えるメソッド
+        void toggleKaimei(int basePitch)
+        {
+            int kaimeiPitchClass = KaimeiUtils::calculateKaimeiPitchClass(pitch, basePitch);
+            if (KaimeiUtils::hasMultipleCandidates(kaimeiPitchClass))
+            {
+                useSecondaryKaimei = !useSecondaryKaimei;
+            }
+        }
     };
 
     // ノートイベント（再生時用）
@@ -134,6 +158,11 @@ public:
     
     // 全小節のbasePitchの更新
     void updateAllBarsBasePitch(int globalBasePitch);
+
+    // 階名関連のメソッド
+    void updateAllNotesKaimei();                                    // 全ノートの階名を第一候補にリセット
+    void toggleNoteKaimei(Note& note);                             // 指定ノートの階名候補を切り替え
+    void toggleNoteKaimeiAtPosition(int tick, int pitch);          // 位置指定でノートの階名候補を切り替え
 
     // 参照設定
     void setBarSettingsComponent(BarSettingsComponent* barSettings) { barSettingsComponent = barSettings; }
