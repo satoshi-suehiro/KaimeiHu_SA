@@ -433,7 +433,7 @@ private:
         // 全ての階名候補
         static const std::vector<juce::String> getAllKaimeiOptions()
         {
-            return {"d", "di", "ra", "r", "ri", "ma", "m", "f", "i", "fi", "sa", "s", "si", "lo", "l", "ta", "li", "t"};
+            return {"d", "di", "ra", "r", "ri", "ma", "m", "f", "i*", "fi", "sa", "s", "si", "lo", "l", "li", "ta", "t"};
         }
         
     private:

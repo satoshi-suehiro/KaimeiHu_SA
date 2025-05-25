@@ -5,6 +5,7 @@
 #include "BarSettingsComponent.h"
 #include "PitchUtils.h"
 #include "KaimeiUtils.h"
+#include "ChannelSettingsComponent.h"
 
 SequencerGrid::SequencerGrid(int bars)
     : numBars(bars),
@@ -1990,8 +1991,8 @@ void SequencerGrid::showAlternativeKaimeiSelector(int tick, int pitch)
         int y = viewportBounds.getY() + gridY - viewPosition.getY();
         
         // ポップアップのサイズ
-        int popupWidth = 300;
-        int popupHeight = 200;
+        int popupWidth = 285;
+        int popupHeight = 165;
         
         // 画面内に収まるように調整（SequencerGridの境界内）
         if (x + popupWidth > getWidth())
@@ -2028,6 +2029,57 @@ SequencerGrid::AlternativeKaimeiSelector::AlternativeKaimeiSelector(SequencerGri
     {
         auto button = std::make_unique<juce::TextButton>(kaimei);
         button->addListener(this);
+        
+        // 階名に応じて色を設定
+        juce::Colour buttonColour = juce::Colours::lightgrey; // デフォルト色
+        
+        if (kaimei == "d")
+        {
+            buttonColour = juce::Colour(GridVisualConfig::ScaleDegreeColors::DO_COLOR_R,
+                                      GridVisualConfig::ScaleDegreeColors::DO_COLOR_G,
+                                      GridVisualConfig::ScaleDegreeColors::DO_COLOR_B);
+        }
+        else if (kaimei == "r")
+        {
+            buttonColour = juce::Colour(GridVisualConfig::ScaleDegreeColors::RE_COLOR_R,
+                                      GridVisualConfig::ScaleDegreeColors::RE_COLOR_G,
+                                      GridVisualConfig::ScaleDegreeColors::RE_COLOR_B);
+        }
+        else if (kaimei == "m")
+        {
+            buttonColour = juce::Colour(GridVisualConfig::ScaleDegreeColors::MI_COLOR_R,
+                                      GridVisualConfig::ScaleDegreeColors::MI_COLOR_G,
+                                      GridVisualConfig::ScaleDegreeColors::MI_COLOR_B);
+        }
+        else if (kaimei == "f")
+        {
+            buttonColour = juce::Colour(GridVisualConfig::ScaleDegreeColors::FA_COLOR_R,
+                                      GridVisualConfig::ScaleDegreeColors::FA_COLOR_G,
+                                      GridVisualConfig::ScaleDegreeColors::FA_COLOR_B);
+        }
+        else if (kaimei == "s")
+        {
+            buttonColour = juce::Colour(GridVisualConfig::ScaleDegreeColors::SO_COLOR_R,
+                                      GridVisualConfig::ScaleDegreeColors::SO_COLOR_G,
+                                      GridVisualConfig::ScaleDegreeColors::SO_COLOR_B);
+        }
+        else if (kaimei == "l")
+        {
+            buttonColour = juce::Colour(GridVisualConfig::ScaleDegreeColors::LA_COLOR_R,
+                                      GridVisualConfig::ScaleDegreeColors::LA_COLOR_G,
+                                      GridVisualConfig::ScaleDegreeColors::LA_COLOR_B);
+        }
+        else if (kaimei == "t")
+        {
+            buttonColour = juce::Colour(GridVisualConfig::ScaleDegreeColors::TI_COLOR_R,
+                                      GridVisualConfig::ScaleDegreeColors::TI_COLOR_G,
+                                      GridVisualConfig::ScaleDegreeColors::TI_COLOR_B);
+        }
+        
+        // ボタンの色を設定
+        button->setColour(juce::TextButton::buttonColourId, buttonColour);
+        button->setColour(juce::TextButton::textColourOffId, juce::Colours::black);
+        
         addAndMakeVisible(button.get());
         kaimeiButtons.push_back(std::move(button));
     }
@@ -2035,6 +2087,8 @@ SequencerGrid::AlternativeKaimeiSelector::AlternativeKaimeiSelector(SequencerGri
     // クリアボタンを作成
     clearButton = std::make_unique<juce::TextButton>("Clear");
     clearButton->addListener(this);
+    clearButton->setColour(juce::TextButton::buttonColourId, juce::Colours::lightgrey);
+    clearButton->setColour(juce::TextButton::textColourOffId, juce::Colours::black);
     addAndMakeVisible(clearButton.get());
 }
 
@@ -2044,11 +2098,20 @@ SequencerGrid::AlternativeKaimeiSelector::~AlternativeKaimeiSelector()
 
 void SequencerGrid::AlternativeKaimeiSelector::paint(juce::Graphics& g)
 {
-    g.fillAll(juce::Colours::lightgrey);
-    g.setColour(juce::Colours::black);
-    g.drawRect(getLocalBounds(), 2);
+    auto bounds = getLocalBounds().toFloat();
+    float cornerRadius = 8.0f;
     
+    // 角丸の背景を描画
+    g.setColour(juce::Colours::lightgrey);
+    g.fillRoundedRectangle(bounds, cornerRadius);
+    
+    // 角丸の枠線を描画
+    g.setColour(juce::Colours::black);
+    g.drawRoundedRectangle(bounds.reduced(1.0f), cornerRadius, 2.0f);
+    
+    // タイトルテキストを描画
     g.setFont(14.0f);
+    g.setColour(juce::Colours::black);
     g.drawText("Select Alternative Kaimei:", 10, 5, getWidth() - 20, 20, juce::Justification::centred);
 }
 
