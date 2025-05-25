@@ -10,25 +10,24 @@ public:
           velocity(100),
           colour(juce::Colours::white)
     {
-        // 16チャンネル分の異なる色を設定（適度に鮮やかな色調）
+        // 16チャンネル分の異なる色を設定（適度な鮮やかさの配色）
         switch (channelNumber) {
-            case 1:  colour = juce::Colour(255, 80, 80);   break; // 鮮やかレッド
-            case 2:  colour = juce::Colour(80, 255, 80);   break; // 鮮やかグリーン
-            case 3:  colour = juce::Colour(80, 120, 255);  break; // 鮮やかブルー
-            case 4:  colour = juce::Colour(255, 255, 60);  break; // 鮮やかイエロー
-            case 5:  colour = juce::Colour(255, 80, 255);  break; // 鮮やかマゼンタ
-            case 6:  colour = juce::Colour(80, 255, 255);  break; // 鮮やかシアン
-            case 7:  colour = juce::Colour(255, 128, 0);   break; // オレンジ
-            case 8:  colour = juce::Colour(128, 0, 255);   break; // 紫
-            case 9:  colour = juce::Colour(0, 255, 128);   break; // ライトグリーン
-            case 10: colour = juce::Colour(255, 0, 128);   break; // ピンク
-            case 11: colour = juce::Colour(128, 255, 0);   break; // ライムグリーン
-            case 12: colour = juce::Colour(0, 128, 255);   break; // ライトブルー
-            case 13: colour = juce::Colour(255, 128, 128); break; // ライトレッド
-            case 14: colour = juce::Colour(128, 255, 128); break; // ペールグリーン
-            case 15: colour = juce::Colour(128, 128, 255); break; // ライトパープル
-            case 16: colour = juce::Colour(192, 192, 192); break; // シルバー
-            default: colour = juce::Colours::white;        break;
+            case 1:  colour = juce::Colour(80, 200, 200);  break;   // 鮮やかなシアン
+            case 2:  colour = juce::Colour(200, 100, 200); break;   // 鮮やかな紫
+            case 3:  colour = juce::Colour(230, 140, 60);  break;   // オレンジ
+            case 4:  colour = juce::Colour(150, 200, 100); break;   // ライムグリーン
+            case 5:  colour = juce::Colour(200, 160, 120); break;   // ゴールドベージュ
+            case 6:  colour = juce::Colour(100, 160, 220); break;   // スカイブルー
+            case 7:  colour = juce::Colour(220, 120, 160); break;   // ピンク
+            case 8:  colour = juce::Colour(250, 250, 250); break;   // ホワイト
+            case 9:  colour = juce::Colour(180, 130, 90);  break;   // ブラウン
+            case 10: colour = juce::Colour(130, 200, 160); break;   // ミントグリーン
+            case 11: colour = juce::Colour(160, 130, 200); break;   // ラベンダー
+            case 12: colour = juce::Colour(220, 80, 80);   break;   // 鮮やかな赤
+            case 13: colour = juce::Colour(80, 180, 80);   break;   // 鮮やかな緑
+            case 14: colour = juce::Colour(80, 130, 220);  break;   // 鮮やかな青
+            case 15: colour = juce::Colour(220, 190, 60);  break;   // 鮮やかな黄色
+            case 16: colour = juce::Colour(150, 150, 150); break;   // グレー
         }
     }
 
