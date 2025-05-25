@@ -31,17 +31,26 @@ public:
         bool isSelected;      // 選択状態
         int channel;          // MIDIチャンネル (1-16)
         bool useSecondaryKaimei; // 階名の第二候補を使用するかどうか
+        juce::String alternativeKaimei; // 第二の階名（手動選択）
         
         Note(int p, int start, int end, bool selected = false, int ch = 1)
-            : pitch(p), startTick(start), endTick(end), isSelected(selected), channel(ch), useSecondaryKaimei(false) {}
+            : pitch(p), startTick(start), endTick(end), isSelected(selected), channel(ch), 
+              useSecondaryKaimei(false), alternativeKaimei("") {}
             
         int getDuration() const { return endTick - startTick + 1; }
         
-        // 階名を取得するメソッド
+        // 階名を取得するメソッド（第二階名も含む）
         juce::String getKaimei(int basePitch) const
         {
             int kaimeiPitchClass = KaimeiUtils::calculateKaimeiPitchClass(pitch, basePitch);
-            return KaimeiUtils::getKaimei(kaimeiPitchClass, useSecondaryKaimei ? 1 : 0);
+            juce::String primaryKaimei = KaimeiUtils::getKaimei(kaimeiPitchClass, useSecondaryKaimei ? 1 : 0);
+            
+            if (!alternativeKaimei.isEmpty())
+            {
+                return primaryKaimei + "(" + alternativeKaimei + ")";
+            }
+            
+            return primaryKaimei;
         }
         
         // 階名候補を切り替えるメソッド
@@ -163,6 +172,7 @@ public:
     void updateAllNotesKaimei();                                    // 全ノートの階名を第一候補にリセット
     void toggleNoteKaimei(Note& note);                             // 指定ノートの階名候補を切り替え
     void toggleNoteKaimeiAtPosition(int tick, int pitch);          // 位置指定でノートの階名候補を切り替え
+    void showAlternativeKaimeiSelector(int tick, int pitch);       // 第二階名選択UIを表示
 
     // 参照設定
     void setBarSettingsComponent(BarSettingsComponent* barSettings) { barSettingsComponent = barSettings; }
@@ -407,4 +417,32 @@ private:
         return channelSettingsComponent != nullptr ? 
                channelSettingsComponent->getChannelVelocity(getCurrentChannel()) : 100;
     }
+
+    // 第二階名選択用のポップアップクラス
+    class AlternativeKaimeiSelector : public juce::Component,
+                                     public juce::Button::Listener
+    {
+    public:
+        AlternativeKaimeiSelector(SequencerGrid* owner, int tick, int pitch);
+        ~AlternativeKaimeiSelector() override;
+        
+        void paint(juce::Graphics& g) override;
+        void resized() override;
+        void buttonClicked(juce::Button* button) override;
+        
+        // 全ての階名候補
+        static const std::vector<juce::String> getAllKaimeiOptions()
+        {
+            return {"d", "di", "ra", "r", "ri", "ma", "m", "f", "i", "fi", "sa", "s", "si", "lo", "l", "ta", "li", "t"};
+        }
+        
+    private:
+        SequencerGrid* ownerGrid;
+        int targetTick;
+        int targetPitch;
+        std::vector<std::unique_ptr<juce::TextButton>> kaimeiButtons;
+        std::unique_ptr<juce::TextButton> clearButton;
+        
+        JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(AlternativeKaimeiSelector)
+    };
 };

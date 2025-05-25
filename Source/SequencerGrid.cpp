@@ -92,6 +92,18 @@ void SequencerGrid::mouseDown(const juce::MouseEvent& event)
         }
     }
 
+    // 第二階名選択キーが押されている場合
+    if (juce::KeyPress::isKeyCurrentlyDown(KeyConfig::KEY_SELECT_ALTERNATIVE_KAIMEI))
+    {
+        if (dragStartTick >= 0 && dragStartTick < totalTicks &&
+            dragStartNote >= 0 && dragStartNote < TOTAL_NOTES)
+        {
+            // 第二階名選択UIを表示
+            showAlternativeKaimeiSelector(rawTick, rawNote);
+            return;
+        }
+    }
+
     isSelectionDrag = event.mods.isShiftDown();
     isDeleteOperation = false; // 削除操作フラグをリセット
 
@@ -1938,4 +1950,167 @@ void SequencerGrid::toggleNoteKaimeiAtPosition(int tick, int pitch)
             break; // 最初に見つかったノートのみ切り替え
         }
     }
+}
+
+// 第二階名選択UIを表示
+void SequencerGrid::showAlternativeKaimeiSelector(int tick, int pitch)
+{
+    int currentChannel = getCurrentChannel();
+    
+    // 指定位置にノートが存在するかチェック
+    bool noteFound = false;
+    for (const auto& note : notes)
+    {
+        if (note.pitch == pitch && 
+            tick >= note.startTick && 
+            tick <= note.endTick &&
+            note.channel == currentChannel)
+        {
+            noteFound = true;
+            break;
+        }
+    }
+    
+    if (noteFound)
+    {
+        // 第二階名選択ポップアップを表示
+        auto selector = std::make_unique<AlternativeKaimeiSelector>(this, tick, pitch);
+        
+        // GridContent内での座標を計算
+        int gridX = tickToX(tick);
+        int gridY = (TOTAL_NOTES - pitch - 1) * GRID_CELL_SIZE;
+        
+        // GridContentからSequencerGridへの座標変換
+        // ViewportのスクロールオフセットとGridContentの位置を考慮
+        auto viewportBounds = viewport.getBounds();
+        auto viewPosition = viewport.getViewPosition();
+        
+        // SequencerGrid座標系での位置を計算
+        int x = viewportBounds.getX() + gridX - viewPosition.getX();
+        int y = viewportBounds.getY() + gridY - viewPosition.getY();
+        
+        // ポップアップのサイズ
+        int popupWidth = 300;
+        int popupHeight = 200;
+        
+        // 画面内に収まるように調整（SequencerGridの境界内）
+        if (x + popupWidth > getWidth())
+            x = getWidth() - popupWidth;
+        if (x < 0)
+            x = 0;
+            
+        if (y + popupHeight > getHeight())
+            y = getHeight() - popupHeight;
+        if (y < 0)
+            y = 0;
+        
+        selector->setBounds(x, y, popupWidth, popupHeight);
+        addAndMakeVisible(selector.get());
+        
+        // ポップアップを前面に表示
+        selector->toFront(true);
+        
+        // メモリ管理のため、ポップアップを一時的に保持
+        // 実際の実装では、適切なライフサイクル管理が必要
+        selector.release(); // 一時的な解決策
+    }
+}
+
+// AlternativeKaimeiSelectorクラスの実装
+
+SequencerGrid::AlternativeKaimeiSelector::AlternativeKaimeiSelector(SequencerGrid* owner, int tick, int pitch)
+    : ownerGrid(owner), targetTick(tick), targetPitch(pitch)
+{
+    // 全ての階名候補のボタンを作成
+    auto kaimeiOptions = getAllKaimeiOptions();
+    
+    for (const auto& kaimei : kaimeiOptions)
+    {
+        auto button = std::make_unique<juce::TextButton>(kaimei);
+        button->addListener(this);
+        addAndMakeVisible(button.get());
+        kaimeiButtons.push_back(std::move(button));
+    }
+    
+    // クリアボタンを作成
+    clearButton = std::make_unique<juce::TextButton>("Clear");
+    clearButton->addListener(this);
+    addAndMakeVisible(clearButton.get());
+}
+
+SequencerGrid::AlternativeKaimeiSelector::~AlternativeKaimeiSelector()
+{
+}
+
+void SequencerGrid::AlternativeKaimeiSelector::paint(juce::Graphics& g)
+{
+    g.fillAll(juce::Colours::lightgrey);
+    g.setColour(juce::Colours::black);
+    g.drawRect(getLocalBounds(), 2);
+    
+    g.setFont(14.0f);
+    g.drawText("Select Alternative Kaimei:", 10, 5, getWidth() - 20, 20, juce::Justification::centred);
+}
+
+void SequencerGrid::AlternativeKaimeiSelector::resized()
+{
+    auto area = getLocalBounds().reduced(10);
+    area.removeFromTop(25); // タイトル用のスペース
+    
+    int buttonWidth = 40;
+    int buttonHeight = 25;
+    int buttonsPerRow = 6;
+    int spacing = 5;
+    
+    // 階名ボタンを配置（areaの座標系を使用）
+    for (int i = 0; i < kaimeiButtons.size(); ++i)
+    {
+        int row = i / buttonsPerRow;
+        int col = i % buttonsPerRow;
+        
+        int x = area.getX() + col * (buttonWidth + spacing);
+        int y = area.getY() + row * (buttonHeight + spacing);
+        
+        kaimeiButtons[i]->setBounds(x, y, buttonWidth, buttonHeight);
+    }
+    
+    // クリアボタンを最下部に配置（areaの座標系を使用）
+    int clearButtonY = area.getY() + ((kaimeiButtons.size() - 1) / buttonsPerRow + 1) * (buttonHeight + spacing) + spacing;
+    clearButton->setBounds(area.getX(), clearButtonY, buttonWidth * 2, buttonHeight);
+}
+
+void SequencerGrid::AlternativeKaimeiSelector::buttonClicked(juce::Button* button)
+{
+    if (!ownerGrid)
+        return;
+    
+    int currentChannel = ownerGrid->getCurrentChannel();
+    
+    // 対象ノートを検索
+    for (auto& note : ownerGrid->notes)
+    {
+        if (note.pitch == targetPitch && 
+            targetTick >= note.startTick && 
+            targetTick <= note.endTick &&
+            note.channel == currentChannel)
+        {
+            if (button == clearButton.get())
+            {
+                // 第二階名をクリア
+                note.alternativeKaimei = "";
+            }
+            else
+            {
+                // 選択された階名を設定
+                note.alternativeKaimei = button->getButtonText();
+            }
+            
+            ownerGrid->gridContent.repaint();
+            break;
+        }
+    }
+    
+    // ポップアップを閉じる
+    getParentComponent()->removeChildComponent(this);
+    delete this;
 }
