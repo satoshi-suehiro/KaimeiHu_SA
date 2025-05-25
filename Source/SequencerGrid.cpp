@@ -1069,32 +1069,8 @@ int SequencerGrid::getTickInBar(int tick) const
 
 int SequencerGrid::tickToX(int tick) const
 {
-    int x = 0;
-    int currentTick = 0;
-    
-    // 各小節を順に処理
-    for (int bar = 0; bar < barProperties.size(); ++bar) {
-        int barTicks = barProperties[bar].getTotalTicks();
-        
-        // tickがこの小節内にある場合
-        if (tick < currentTick + barTicks) {
-            // 小節内でのtick位置を計算
-            int tickInBar = tick - currentTick;
-            // 小節内範囲チェック
-            if (tickInBar < 0) tickInBar = 0;
-            if (tickInBar >= barTicks) tickInBar = barTicks - 1;
-            // tickからX座標への変換（四捨五入による一貫性のある変換）
-            return x + static_cast<int>(tickInBar * pixelsPerTick + 0.5f);
-        }
-        
-        // この小節ではない場合、累積値を更新
-        int barWidth = static_cast<int>(barTicks * pixelsPerTick + 0.5f);
-        x += barWidth;
-        currentTick += barTicks;
-    }
-    
-    // すべての小節を越えた場合は最大X座標を返す
-    return x;
+    // tickからX座標への単純な変換（四捨五入による一貫性のある変換）
+    return static_cast<int>(tick * pixelsPerTick + 0.5f);
 }
 
 // GridContent drawing

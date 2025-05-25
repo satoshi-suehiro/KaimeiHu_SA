@@ -297,7 +297,7 @@ MainComponent::MainComponent()
     // 100msごとにUIを更新（ループマーカーの状態を反映する）
     startTimer(100);
 
-    setSize(1600, 800);
+    setSize(1920, 1080);
     
     // コンポーネントのレイアウトが完了した後で、C4音（MIDIノート番号60）が中央に来るように
     // スクロール位置を設定する

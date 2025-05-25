@@ -288,7 +288,7 @@ void BarSettingsComponent::BarSettingsCanvas::BarSettingsPanel::paint(juce::Grap
     // 1行目に小節番号を表示 - より上部に配置
     g.setColour(juce::Colours::white);
     g.setFont(14.0f);
-    g.drawText("Bar " + juce::String(barIndex + 1), 10, 5, 100, rowHeight - 5, juce::Justification::left, false);
+    g.drawText("Bar " + juce::String(barIndex + 1), 10, 5, 100, rowHeight - 5, juce::Justification::topLeft, false);
     
     // 4行目にループ回数表示（ループマーカーがある場合のみ）
     if (grid->hasLoopMarker(barIndex) && maxLoopIterations > 0)
