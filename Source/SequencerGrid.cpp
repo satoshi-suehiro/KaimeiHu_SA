@@ -1434,15 +1434,38 @@ void SequencerGrid::GridContent::paint(juce::Graphics& g)
             // ノートのgetKaimeiメソッドを使用して階名を取得（第二階名も含む）
             juce::String kaimei = note.getKaimei(basePitch);
             
-            // 階名を表示
-            g.setColour(juce::Colours::black);
-            g.setFont(12.0f);
-            
-            // ノートの中央に階名を描画
-            int textX = noteRect.getCentreX();
-            int textY = noteRect.getCentreY();
-            
-            g.drawText(kaimei, textX - 10, textY - 6, 20, 12, juce::Justification::centred);
+            // ノートのサイズに応じて階名を表示するかどうかを判定
+            if (noteRect.getWidth() > 0 && noteRect.getHeight() > 0)
+            {
+                // 階名を表示
+                g.setColour(juce::Colours::black);
+                
+                // ノートのサイズに応じてフォントサイズを調整
+                float maxFontSize = 20.0f;
+                float minFontSize = 10.0f;
+                
+                // ノートの高さに基づいてフォントサイズを決定（高さの70%程度）
+                float heightBasedFontSize = noteRect.getHeight() * 0.95f;
+                
+                // 階名の文字列の幅を考慮してフォントサイズを調整
+                juce::Font testFont(maxFontSize);
+                float textWidth = testFont.getStringWidthFloat(kaimei);
+                float widthBasedFontSize = (noteRect.getWidth() * 0.95f) * maxFontSize / textWidth;
+                
+                // 最終的なフォントサイズを決定（高さと幅の制約、最小・最大値を考慮）
+                float fontSize = juce::jmin(maxFontSize, 
+                                          juce::jmin(heightBasedFontSize, widthBasedFontSize));
+                fontSize = juce::jmax(minFontSize, fontSize);
+                
+                // フォントサイズが最小値より小さい場合は描画しない
+                if (fontSize >= minFontSize)
+                {
+                    g.setFont(fontSize);
+                    
+                    // ノートの範囲内に階名を描画（ノートからはみ出さない）
+                    g.drawText(kaimei, noteRect, juce::Justification::centred, true);
+                }
+            }
         }
     }
     
@@ -1821,6 +1844,10 @@ void SequencerGrid::setBasePitch(int barIndex, int basePitch)
     if (barIndex >= 0 && barIndex < numBars)
     {
         barProperties[barIndex].basePitch = basePitch;
+        
+        // 階名を更新（第一候補にリセット）
+        updateAllNotesKaimei();
+        
         gridContent.repaint();
     }
 }
@@ -1911,6 +1938,7 @@ void SequencerGrid::updateAllNotesKaimei()
     for (auto& note : notes)
     {
         note.useSecondaryKaimei = false;
+        note.alternativeKaimei = "";  // 第二階名もリセット
     }
 }
 
