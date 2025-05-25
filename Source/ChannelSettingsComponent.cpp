@@ -1,4 +1,5 @@
 #include "ChannelSettingsComponent.h"
+#include "SequencerGrid.h"
 
 //==============================================================================
 ChannelSettingsComponent::ChannelSettingsComponent()
@@ -70,6 +71,12 @@ void ChannelSettingsComponent::buttonClicked(juce::Button* button)
             // クリックされたボタンのチャンネルを選択
             selectedChannel = i + 1;
             toggleButton->setToggleState(true, juce::dontSendNotification);
+            
+            // SequencerGridの再描画を行う（同じピッチの別チャンネルノートの描画順序を更新）
+            if (sequencerGrid != nullptr)
+            {
+                sequencerGrid->repaint();
+            }
         }
         else
         {

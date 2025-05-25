@@ -2,6 +2,9 @@
 #include <juce_gui_extra/juce_gui_extra.h>
 #include "ChannelProperties.h"
 
+// 前方宣言
+class SequencerGrid;
+
 class ChannelSettingsComponent : public juce::Component,
                                 public juce::Button::Listener,
                                 public juce::Slider::Listener,
@@ -22,6 +25,9 @@ public:
     
     // ベロシティを取得
     int getChannelVelocity(int channelNumber) const;
+
+    // SequencerGridへの参照を設定
+    void setSequencerGrid(SequencerGrid* grid) { sequencerGrid = grid; }
 
     // Button::Listener
     void buttonClicked(juce::Button* button) override;
@@ -55,6 +61,7 @@ private:
 
     std::vector<std::unique_ptr<ChannelPanel>> channelPanels;
     int selectedChannel = 1; // デフォルトでチャンネル1を選択
+    SequencerGrid* sequencerGrid = nullptr; // SequencerGridへの参照
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ChannelSettingsComponent)
 }; 

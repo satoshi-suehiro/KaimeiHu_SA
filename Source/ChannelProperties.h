@@ -10,14 +10,14 @@ public:
           velocity(100),
           colour(juce::Colours::white)
     {
-        // 16チャンネル分の異なる色を設定（マイルドな色調）
+        // 16チャンネル分の異なる色を設定（適度に鮮やかな色調）
         switch (channelNumber) {
-            case 1:  colour = juce::Colour(220, 100, 100); break; // マイルドレッド
-            case 2:  colour = juce::Colour(100, 200, 100); break; // マイルドグリーン
-            case 3:  colour = juce::Colour(100, 150, 220); break; // マイルドブルー
-            case 4:  colour = juce::Colour(220, 200, 80);  break; // マイルドイエロー
-            case 5:  colour = juce::Colour(200, 120, 200); break; // マイルドマゼンタ
-            case 6:  colour = juce::Colour(120, 200, 200); break; // マイルドシアン
+            case 1:  colour = juce::Colour(255, 80, 80);   break; // 鮮やかレッド
+            case 2:  colour = juce::Colour(80, 255, 80);   break; // 鮮やかグリーン
+            case 3:  colour = juce::Colour(80, 120, 255);  break; // 鮮やかブルー
+            case 4:  colour = juce::Colour(255, 255, 60);  break; // 鮮やかイエロー
+            case 5:  colour = juce::Colour(255, 80, 255);  break; // 鮮やかマゼンタ
+            case 6:  colour = juce::Colour(80, 255, 255);  break; // 鮮やかシアン
             case 7:  colour = juce::Colour(255, 128, 0);   break; // オレンジ
             case 8:  colour = juce::Colour(128, 0, 255);   break; // 紫
             case 9:  colour = juce::Colour(0, 255, 128);   break; // ライトグリーン

@@ -258,6 +258,9 @@ MainComponent::MainComponent()
     
     // SequencerGridにチャンネル設定コンポーネントへの参照を設定
     sequencerGrid->setChannelSettingsComponent(channelSettings.get());
+    
+    // チャンネル設定コンポーネントにSequencerGridへの参照を設定
+    channelSettings->setSequencerGrid(sequencerGrid.get());
 
     sequencerGrid->onNoteEvent = [this](const SequencerGrid::NoteEvent& event)
     {
