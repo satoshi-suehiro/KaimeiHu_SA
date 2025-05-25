@@ -171,7 +171,7 @@ void ChannelSettingsComponent::ChannelPanel::paint(juce::Graphics& g)
     
     // チャンネルの色を表示する小さい正方形（1行目）
     auto row1 = area.removeFromTop(20);
-    auto colorRect = juce::Rectangle<int>(30, 2, 16, 16); // 小さい正方形
+    auto colorRect = juce::Rectangle<int>(30, 4, 16, 16); // 小さい正方形
     g.setColour(properties.getColour());
     g.fillRect(colorRect);
     g.setColour(juce::Colours::black);
@@ -186,7 +186,8 @@ void ChannelSettingsComponent::ChannelPanel::resized()
     auto row1 = area.removeFromTop(20);
     selectButton.setBounds(row1.removeFromLeft(25));
     // 色表示は paint() で描画（x=30, y=2, 16x16）
-    channelLabel.setBounds(row1.removeFromLeft(row1.getWidth() - 50).withTrimmedLeft(25));
+    // channelLabel.setBounds(row1.removeFromLeft(row1.getWidth() - 50).withTrimmedLeft(25));
+    channelLabel.setBounds(row1.removeFromLeft(80).withTrimmedLeft(15));
     
     // 2行目: 名前入力欄
     auto row2 = area.removeFromTop(25);
