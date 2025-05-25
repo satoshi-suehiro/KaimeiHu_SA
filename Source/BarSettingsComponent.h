@@ -79,7 +79,7 @@ public:
             void updateActualBasePitch();
             
             // Get the current BarProperties for this bar
-            BarProperties getTimeSignature() const;
+            BarProperties getBarProperties() const;
             
             // Apply current settings to all subsequent bars
             void applySettingsToAllSubsequentBars();

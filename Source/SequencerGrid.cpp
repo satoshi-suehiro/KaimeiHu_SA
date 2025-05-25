@@ -1024,7 +1024,7 @@ bool SequencerGrid::keyPressed(const juce::KeyPress& key, juce::Component* origi
     return false;
 }
 
-BarProperties SequencerGrid::getTimeSignature(int barIndex) const
+BarProperties SequencerGrid::getBarProperties(int barIndex) const
 {
     if (barIndex >= 0 && barIndex < numBars)
         return barProperties[barIndex];
@@ -1463,7 +1463,7 @@ void SequencerGrid::GridContent::paint(juce::Graphics& g)
     }
 }
 
-void SequencerGrid::setTimeSignature(int barIndex, const BarProperties& barProperty)
+void SequencerGrid::setBarProperties(int barIndex, const BarProperties& barProperty)
 {
     if (barIndex >= 0 && barIndex < numBars)
     {

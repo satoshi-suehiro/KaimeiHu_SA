@@ -378,7 +378,7 @@ void BarSettingsComponent::BarSettingsCanvas::BarSettingsPanel::updateSettings()
     isUpdating = true;
     
     // 現在の拍子設定を取得
-    BarProperties barProperty = grid->getTimeSignature(barIndex);
+    BarProperties barProperty = grid->getBarProperties(barIndex);
     
     // UIに反映
     numeratorCombo.setSelectedId(barProperty.numerator, juce::dontSendNotification);
@@ -513,7 +513,7 @@ void BarSettingsComponent::BarSettingsCanvas::BarSettingsPanel::updateLoopCountV
     resized(); // レイアウトを更新
 }
 
-BarProperties BarSettingsComponent::BarSettingsCanvas::BarSettingsPanel::getTimeSignature() const
+BarProperties BarSettingsComponent::BarSettingsCanvas::BarSettingsPanel::getBarProperties() const
 {
     // 現在のUI値からBarPropertiesを構築
     int num = numeratorCombo.getSelectedId();
@@ -558,8 +558,8 @@ void BarSettingsComponent::BarSettingsCanvas::BarSettingsPanel::comboBoxChanged(
     if (comboBox == &denominatorCombo || comboBox == &numeratorCombo || comboBox == &subdivisionCombo)
     {
         // 拍子の分母、分子、または分割数が変更された場合
-        BarProperties barProperty = getTimeSignature();
-        grid->setTimeSignature(barIndex, barProperty);
+        BarProperties barProperty = getBarProperties();
+        grid->setBarProperties(barIndex, barProperty);
         
         // ループマーカーの状態を更新する必要がある場合
         updateLoopCountVisibility();
@@ -611,12 +611,12 @@ void BarSettingsComponent::BarSettingsCanvas::BarSettingsPanel::applySettingsToA
         return; // 最後の小節の場合は何もしない
         
     // 現在の設定を取得
-    BarProperties currentSettings = getTimeSignature();
+    BarProperties currentSettings = getBarProperties();
     
     // 後続のすべての小節に適用
     for (int i = barIndex + 1; i < grid->getNumBars(); ++i)
     {
-        grid->setTimeSignature(i, currentSettings);
+        grid->setBarProperties(i, currentSettings);
         
         // UIのドロップダウンボックスも更新
         BarSettingsCanvas* parentCanvas = dynamic_cast<BarSettingsCanvas*>(getParentComponent());

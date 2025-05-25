@@ -172,7 +172,7 @@ MainComponent::MainComponent()
         BarProperties lastBarSettings;
         if (newNumBars > oldNumBars && oldNumBars > 0) {
             // 増加する場合、最後の小節の設定を取得
-            lastBarSettings = sequencerGrid->getTimeSignature(oldNumBars - 1);
+            lastBarSettings = sequencerGrid->getBarProperties(oldNumBars - 1);
         }
         
         // 小節数を変更
@@ -181,7 +181,7 @@ MainComponent::MainComponent()
         // 増加した小節に最後の小節と同じ設定を適用
         if (newNumBars > oldNumBars) {
             for (int i = oldNumBars; i < newNumBars; ++i) {
-                sequencerGrid->setTimeSignature(i, lastBarSettings);
+                sequencerGrid->setBarProperties(i, lastBarSettings);
             }
         }
         
@@ -290,8 +290,8 @@ MainComponent::MainComponent()
     // 各小節にデフォルト設定を適用（4/4拍子、4分割、ループカウント1）
     for (int i = 0; i < sequencerGrid->getNumBars(); ++i)
     {
-        BarProperties defaultTimeSig(TimeSignatureDenominator::QUARTER_NOTE, 4, 4);
-        sequencerGrid->setTimeSignature(i, defaultTimeSig);
+        BarProperties defaultBarProperties(TimeSignatureDenominator::QUARTER_NOTE, 4, 4);
+        sequencerGrid->setBarProperties(i, defaultBarProperties);
     }
 
     // 100msごとにUIを更新（ループマーカーの状態を反映する）

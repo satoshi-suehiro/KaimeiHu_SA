@@ -111,8 +111,8 @@ public:
     int getNumBars() const { return numBars; }
 
     // 拍子関連のメソッド
-    void setTimeSignature(int barIndex, const BarProperties& barProperty);
-    BarProperties getTimeSignature(int barIndex) const;
+    void setBarProperties(int barIndex, const BarProperties& barProperty);
+    BarProperties getBarProperties(int barIndex) const;
     int getTotalTicks() const;  // 全小節の総tick数を計算
     
     // 全体自動リスタート機能の制御（曲の最後に達した時に最初から再生するかどうか）
