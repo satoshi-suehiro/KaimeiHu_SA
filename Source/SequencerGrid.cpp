@@ -53,7 +53,14 @@ void SequencerGrid::resized()
 
 void SequencerGrid::mouseDown(const juce::MouseEvent& event)
 {
-    // 再生中は編集を禁止
+    // qキーが押されている場合はテスト演奏を開始
+    if (juce::KeyPress::isKeyCurrentlyDown(KeyConfig::KEY_TEST_PLAY))
+    {
+        startTestPlayAtPosition(event.x, event.y);
+        return;
+    }
+
+    // 再生中は編集を禁止（qキー以外の場合）
     if (isPlaying)
         return;
 
@@ -219,6 +226,13 @@ void SequencerGrid::mouseDrag(const juce::MouseEvent& event)
 
 void SequencerGrid::mouseUp(const juce::MouseEvent& event)
 {
+    // テスト演奏が有効な場合は停止
+    if (currentTestNote.isActive)
+    {
+        stopTestPlay();
+        return;
+    }
+
     // 再生中は編集を禁止
     if (isPlaying)
         return;
@@ -1049,6 +1063,24 @@ bool SequencerGrid::keyPressed(const juce::KeyPress& key, juce::Component* origi
         else
             startPlayback();
         return true;
+    }
+    else if (key.getKeyCode() == KeyConfig::KEY_TEST_PLAY)
+    {
+        // qキーが押された場合は何もしない（keyStateChangedで処理）
+        return true;
+    }
+    return false;
+}
+
+bool SequencerGrid::keyStateChanged(bool isKeyDown, juce::Component* originatingComponent)
+{
+    // qキーが離された場合はテスト演奏を停止
+    if (!isKeyDown && currentTestNote.isActive)
+    {
+        if (!juce::KeyPress::isKeyCurrentlyDown(KeyConfig::KEY_TEST_PLAY))
+        {
+            stopTestPlay();
+        }
     }
     return false;
 }
@@ -2262,5 +2294,69 @@ void SequencerGrid::closeCurrentKaimeiSelector()
         removeChildComponent(currentKaimeiSelector);
         delete currentKaimeiSelector;
         currentKaimeiSelector = nullptr;
+    }
+}
+
+// プレビュー演奏機能の実装
+
+void SequencerGrid::startTestPlayAtPosition(int x, int y)
+{
+    int rawNote = yToNote(y);
+    
+    // 有効なノート範囲かチェック
+    if (rawNote < 0 || rawNote >= TOTAL_NOTES)
+        return;
+    
+    int currentChannel = getCurrentChannel();
+    int currentVelocity = getCurrentChannelVelocity();
+    
+    // 既に演奏中の音があれば停止
+    if (currentTestNote.isActive)
+    {
+        if (onNoteEvent)
+        {
+            NoteEvent noteEvent;
+            noteEvent.pitch = currentTestNote.pitch;
+            noteEvent.position = 0;
+            noteEvent.duration = 1;
+            noteEvent.isOn = false;
+            noteEvent.channel = currentTestNote.channel;
+            onNoteEvent(noteEvent);
+        }
+    }
+    
+    // 新しいテスト演奏を開始
+    currentTestNote = TestNote(rawNote, currentChannel, currentVelocity);
+    
+    if (onNoteEvent)
+    {
+        NoteEvent noteEvent;
+        noteEvent.pitch = rawNote;
+        noteEvent.position = 0;
+        noteEvent.duration = 0;
+        noteEvent.isOn = true;
+        noteEvent.channel = currentChannel;
+        onNoteEvent(noteEvent);
+    }
+}
+
+void SequencerGrid::stopTestPlay()
+{
+    if (currentTestNote.isActive)
+    {
+        // MIDI信号を送信してノートオフ
+        if (onNoteEvent)
+        {
+            NoteEvent noteEvent;
+            noteEvent.pitch = currentTestNote.pitch;
+            noteEvent.position = 0;
+            noteEvent.duration = 1;
+            noteEvent.isOn = false;
+            noteEvent.channel = currentTestNote.channel;
+            onNoteEvent(noteEvent);
+        }
+        
+        // テストノートをクリア
+        currentTestNote.clear();
     }
 }

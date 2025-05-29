@@ -23,6 +23,9 @@ namespace KeyConfig
     // 第二階名選択用のキー設定
     static constexpr char KEY_SELECT_ALTERNATIVE_KAIMEI = 'w';
 
+    // テスト演奏機能のキー設定
+    static constexpr char KEY_TEST_PLAY = 'q';
+
     // 選択したノート削除
     static constexpr int KEY_DELETE_NOTES = KeyCodes::BACKSPACE;
 } 

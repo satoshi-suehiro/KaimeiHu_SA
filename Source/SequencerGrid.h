@@ -100,6 +100,21 @@ public:
             : pitch(p), startTick(start), endTick(end), isActive(active), channel(ch) {}
     };
 
+    // テスト演奏用（qキー押下時のプレビュー演奏）
+    struct TestNote {
+        int pitch;
+        int channel;
+        int velocity;
+        bool isActive;
+
+        TestNote() : pitch(-1), channel(1), velocity(100), isActive(false) {}
+        
+        TestNote(int p, int ch, int vel)
+            : pitch(p), channel(ch), velocity(vel), isActive(true) {}
+            
+        void clear() { pitch = -1; isActive = false; }
+    };
+
     // グリッド線タイプの列挙型
     enum class GridLineType
     {
@@ -130,6 +145,7 @@ public:
     
     // KeyListener のオーバーライド
     bool keyPressed(const juce::KeyPress& key, juce::Component* originatingComponent) override;
+    bool keyStateChanged(bool isKeyDown, juce::Component* originatingComponent) override;
     
     // Timer のオーバーライド
     void timerCallback() override;
@@ -175,6 +191,10 @@ public:
     void toggleNoteKaimeiAtPosition(int tick, int pitch);          // 位置指定でノートの階名候補を切り替え
     void showAlternativeKaimeiSelector(int tick, int pitch);       // 第二階名選択UIを表示
     void closeCurrentKaimeiSelector();                             // 現在の第二階名選択UIを閉じる
+
+    // プレビュー演奏機能関連（qキー機能）
+    void startTestPlayAtPosition(int x, int y);                    // 指定位置でテスト演奏を開始
+    void stopTestPlay();                                           // テスト演奏を停止
 
     // 参照設定
     void setBarSettingsComponent(BarSettingsComponent* barSettings) { barSettingsComponent = barSettings; }
@@ -357,6 +377,9 @@ private:
     
     // ドラッグプレビュー用
     NotePreview currentPreview = { 0, 0, 0, false, 1 };
+    
+    // プレビュー演奏機能関連（qキー機能）
+    TestNote currentTestNote;
     
     // UIコンポーネント間通信用
     BarSettingsComponent* barSettingsComponent = nullptr;
