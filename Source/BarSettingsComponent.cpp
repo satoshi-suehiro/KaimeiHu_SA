@@ -582,6 +582,13 @@ void BarSettingsComponent::BarSettingsCanvas::BarSettingsPanel::comboBoxChanged(
         // 実際のbasePitchを更新表示
         updateActualBasePitch();
         
+        // 次の小節のupdateActualBasePitchも呼び出す（調関係表示の更新のため）
+        BarSettingsCanvas* parentCanvas = dynamic_cast<BarSettingsCanvas*>(getParentComponent());
+        if (parentCanvas != nullptr && barIndex + 1 < parentCanvas->panels.size())
+        {
+            parentCanvas->panels[barIndex + 1]->updateActualBasePitch();
+        }
+        
         // グリッドの再描画
         grid->repaint();
     }
