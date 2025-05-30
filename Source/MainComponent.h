@@ -27,7 +27,9 @@ public:
     bool keyPressed(const juce::KeyPress& key) override
     {
         // First let the sequencer handle it
-        if (sequencerGrid->keyPressed(key, this))
+        bool sequencerHandled = sequencerGrid->keyPressed(key, this);
+        
+        if (sequencerHandled)
             return true;
             
         return juce::Component::keyPressed(key);

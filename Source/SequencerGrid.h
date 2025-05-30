@@ -196,6 +196,12 @@ public:
     void startTestPlayAtPosition(int x, int y);                    // 指定位置でテスト演奏を開始
     void stopTestPlay();                                           // テスト演奏を停止
 
+    // テスト用スタート位置機能
+    void setTestStartPosition(int tick);                               // テスト用スタート位置を設定
+    void clearTestStartPosition();                                     // テスト用スタート位置をクリア
+    int getTestStartPosition() const { return testStartTick; }         // テスト用スタート位置を取得
+    bool hasTestStartPosition() const { return testStartTick >= 0; }   // テスト用スタート位置が設定されているか
+
     // 参照設定
     void setBarSettingsComponent(BarSettingsComponent* barSettings) { barSettingsComponent = barSettings; }
 
@@ -284,12 +290,12 @@ private:
                    std::vector<GridLinePosition>& glp, bool& ucp, int& ct,
                    std::vector<PrecalculatedBarEvent>& pbe, int& cbi,
                    int& dpt, int& cli, std::vector<LoopMarker>& lm,
-                   NotePreview& cp, float& ppt)
+                   NotePreview& cp, float& ppt, int& tst)
             : notes(n), currentPlayTick(cpt), isPlaying(ip), barProperties(bp),
               gridLinePositions(glp), useCustomPlayPosition(ucp), customPlayTick(ct),
               precalculatedBarEvents(pbe), currentBarIndex(cbi),
               displayPlayTick(dpt), currentLoopIteration(cli), loopMarkers(lm),
-              currentPreview(cp), pixelsPerTick(ppt),
+              currentPreview(cp), pixelsPerTick(ppt), testStartTick(tst),
               ownerGrid(nullptr) // 初期化
         {
         }
@@ -313,6 +319,7 @@ private:
         std::vector<LoopMarker>& loopMarkers;
         NotePreview& currentPreview;
         float& pixelsPerTick;
+        int& testStartTick;
         
         SequencerGrid* ownerGrid; // 追加: 所有者への参照
     };
@@ -473,4 +480,7 @@ private:
 
     // 第二階名選択ポップアップの管理
     AlternativeKaimeiSelector* currentKaimeiSelector = nullptr;
+
+    // テスト用スタート位置機能
+    int testStartTick = -1;
 };

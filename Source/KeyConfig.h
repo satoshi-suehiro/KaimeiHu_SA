@@ -26,6 +26,12 @@ namespace KeyConfig
     // テスト演奏機能のキー設定
     static constexpr char KEY_TEST_PLAY = 'q';
 
+    // テスト用スタート位置設定のキー設定
+    static constexpr char KEY_SET_TEST_START = 'd';
+
+    // テスト用スタート位置クリアのキー設定
+    static constexpr char KEY_CLEAR_TEST_START = 'r';
+
     // 選択したノート削除
     static constexpr int KEY_DELETE_NOTES = KeyCodes::BACKSPACE;
 } 

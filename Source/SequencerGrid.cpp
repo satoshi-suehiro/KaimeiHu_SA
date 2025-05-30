@@ -12,7 +12,7 @@ SequencerGrid::SequencerGrid(int bars)
       gridContent(notes, currentPlayTick, isPlaying, barProperties,
                  gridLinePositions, useCustomPlayPosition, customPlayTick,
                  precalculatedBarEvents, currentBarIndex,
-                 displayPlayTick, currentLoopIteration, loopMarkers, currentPreview, pixelsPerTick)
+                 displayPlayTick, currentLoopIteration, loopMarkers, currentPreview, pixelsPerTick, testStartTick)
 {
     // GridContentに所有者を設定
     gridContent.setOwnerGrid(this);
@@ -111,6 +111,22 @@ void SequencerGrid::mouseDown(const juce::MouseEvent& event)
         {
             // 第二階名選択UIを表示
             showAlternativeKaimeiSelector(rawTick, rawNote);
+            return;
+        }
+    }
+
+    // テスト用スタート位置設定キーが押されている場合
+    if (juce::KeyPress::isKeyCurrentlyDown(KeyConfig::KEY_SET_TEST_START))
+    {
+        if (dragStartTick >= 0 && dragStartTick < totalTicks)
+        {
+            // クリックした位置の最も右側の小節線を取得
+            int barIndex = getBarFromTick(dragStartTick, barProperties);
+            int barStartTick = getTickPositionForBar(barIndex);
+
+            // 小節の始端をテスト用スタート位置として設定
+            setTestStartPosition(barStartTick);
+            gridContent.repaint();
             return;
         }
     }
@@ -543,9 +559,23 @@ void SequencerGrid::startPlayback()
     // 既存のアクティブなノートをクリア
     activeNotes.clear();
     
-    // 開始位置の設定
-    currentPlayTick = 0;  // 常に0から開始
-    accumulatedTimeMs = 0.0;  // 常に0から開始
+    // 1tickあたりの時間を計算（テスト用スタート位置の計算で使用するため先に計算）
+    double msPerBeat = 60000.0 / tempo;  // 1拍あたりの時間（ミリ秒）
+    msPerTick = msPerBeat / 480.0;       // 1tickあたりの時間（480 ticksが1拍）
+    
+    // 開始位置の設定（テスト用スタート位置が設定されている場合はそこから開始）
+    if (hasTestStartPosition())
+    {
+        currentPlayTick = testStartTick;
+        // テスト用スタート位置に対応する累積時間を計算
+        accumulatedTimeMs = testStartTick * msPerTick;
+    }
+    else
+    {
+        currentPlayTick = 0;
+        accumulatedTimeMs = 0.0;
+    }
+    
     isPlaying = true;
     currentLoopIteration = 1;  // ループ回数を初期化
     
@@ -554,9 +584,6 @@ void SequencerGrid::startPlayback()
     precalculatedBarEvents.clear();
     precalculatedLoopEvents.clear();
     
-    // 1tickあたりの時間を計算
-    double msPerBeat = 60000.0 / tempo;  // 1拍あたりの時間（ミリ秒）
-    msPerTick = msPerBeat / 480.0;       // 1tickあたりの時間（480 ticksが1拍）
     // 1ループあたりの総tick数を計算
     allTicksPerLoop = getTotalTicks();
 
@@ -1064,11 +1091,14 @@ bool SequencerGrid::keyPressed(const juce::KeyPress& key, juce::Component* origi
             startPlayback();
         return true;
     }
-    else if (key.getKeyCode() == KeyConfig::KEY_TEST_PLAY)
+    else if (key.getTextCharacter() == KeyConfig::KEY_CLEAR_TEST_START)
     {
-        // qキーが押された場合は何もしない（keyStateChangedで処理）
+        // rキーが押された場合はテスト用スタート位置をクリア
+        clearTestStartPosition();
+        gridContent.repaint();
         return true;
     }
+    
     return false;
 }
 
@@ -1557,6 +1587,14 @@ void SequencerGrid::GridContent::paint(juce::Graphics& g)
         int playX = static_cast<int>(displayPlayTick * pixelsPerTick + 0.5f);
         g.setColour(juce::Colours::red);
         g.drawLine(playX, 0, playX, TOTAL_NOTES * GRID_CELL_SIZE, 2.0f);
+    }
+    
+    // テスト用スタート位置を青線で表示
+    if (testStartTick >= 0)
+    {
+        int testStartX = static_cast<int>(testStartTick * pixelsPerTick + 0.5f);
+        g.setColour(juce::Colours::blue);
+        g.drawLine(testStartX, 0, testStartX, TOTAL_NOTES * GRID_CELL_SIZE, 3.0f);
     }
 }
 
@@ -2356,7 +2394,22 @@ void SequencerGrid::stopTestPlay()
             onNoteEvent(noteEvent);
         }
         
-        // テストノートをクリア
+        // テスト演奏状態をクリア
         currentTestNote.clear();
     }
+}
+
+// テスト用スタート位置機能の実装
+
+void SequencerGrid::setTestStartPosition(int tick)
+{
+    if (tick >= 0 && tick <= totalTicks)
+    {
+        testStartTick = tick;
+    }
+}
+
+void SequencerGrid::clearTestStartPosition()
+{
+    testStartTick = -1;
 }
