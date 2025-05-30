@@ -604,6 +604,43 @@ void SequencerGrid::startPlayback()
     // 全小節のノートを走査してイベントを計算
     for (const auto& note : notes)
     {
+        // testStartTickが設定されている場合の特別な処理
+        if (hasTestStartPosition())
+        {
+            // testStartTickより前に開始して、testStartTickで終了するノートは除外
+            if (note.startTick < testStartTick && note.endTick <= testStartTick)
+            {
+                continue; // このノートは処理しない
+            }
+            
+            // testStartTickより前に開始して、testStartTickより後に終了するノートの場合
+            if (note.startTick < testStartTick && note.endTick > testStartTick)
+            {
+                // ノートオンイベントはtestStartTickで作成（継続中のノートとして扱う）
+                precalculatedEvents.push_back(PrecalculatedNoteEvent{
+                    testStartTick,
+                    note.pitch,
+                    note.endTick - testStartTick + 1, // 残りの長さ
+                    true,
+                    note.channel
+                });
+
+                // ノートオフイベントを追加（終了位置の次のtick）
+                int endTick = note.endTick;
+                if (endTick >= totalTicks)
+                    endTick = totalTicks - 1;
+                precalculatedEvents.push_back(PrecalculatedNoteEvent{
+                    endTick + 1, // 終了位置の次のtick
+                    note.pitch,
+                    0,
+                    false,
+                    note.channel
+                });
+                continue;
+            }
+        }
+        
+        // 通常の処理（testStartTickが設定されていない場合、またはtestStartTick以降に開始するノート）
         // ノートオンイベントを追加
         precalculatedEvents.push_back(PrecalculatedNoteEvent{
             note.startTick,
@@ -816,6 +853,9 @@ void SequencerGrid::timerCallback()
                 }
             }
             activeNotes.clear();
+            
+            // 全ノートイベントを再計算
+            precalculateEvents();
             
             // ループマーカーのカウントをリセット
             for (auto& marker : loopMarkers)
