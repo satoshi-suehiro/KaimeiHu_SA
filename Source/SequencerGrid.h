@@ -417,6 +417,11 @@ private:
     int findNextLoopMarkerTick(int currentTick) const;  // 次のループマーカーを探す
     void processLoopEvents(int currentTick);  // ループイベントを処理
     void precalculateLoopEvents();  // ループイベントを事前計算
+    
+    // 動的イベント管理（再生中のノート追加・削除用）
+    void addNoteToPrecalculatedEvents(const Note& note);      // 再生中にノートを追加
+    void removeNoteFromPrecalculatedEvents(const Note& note); // 再生中にノートを削除
+    void updatePrecalculatedEventsForNote(const Note& oldNote, const Note& newNote); // ノート更新時
 
     MainComponent* mainComponent = nullptr;  // MainComponentへのポインタ
 

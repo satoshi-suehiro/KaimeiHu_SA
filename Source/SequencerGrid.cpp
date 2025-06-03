@@ -60,10 +60,6 @@ void SequencerGrid::mouseDown(const juce::MouseEvent& event)
         return;
     }
 
-    // 再生中は編集を禁止（qキー以外の場合）
-    if (isPlaying)
-        return;
-
     grabKeyboardFocus();
     auto pos = event.getEventRelativeTo(&gridContent).getPosition();
     int rawTick = xToTick(pos.x);
@@ -188,10 +184,6 @@ void SequencerGrid::mouseDown(const juce::MouseEvent& event)
 
 void SequencerGrid::mouseDrag(const juce::MouseEvent& event)
 {
-    // 再生中は編集を禁止
-    if (isPlaying)
-        return;
-
     if (isDragging)
     {
         auto pos = event.getEventRelativeTo(&gridContent).getPosition();
@@ -249,10 +241,6 @@ void SequencerGrid::mouseUp(const juce::MouseEvent& event)
         return;
     }
 
-    // 再生中は編集を禁止
-    if (isPlaying)
-        return;
-
     // ノート削除の処理
     if (isDragging && isDeleteOperation && clickedNoteIndex >= 0 && !isSelectionDrag)
     {
@@ -260,6 +248,10 @@ void SequencerGrid::mouseUp(const juce::MouseEvent& event)
         if (!isDragMoved || (abs(dragEndTick - dragStartTick) < 10 && dragEndNote == dragStartNote))
         {
             if (clickedNoteIndex >= 0 && clickedNoteIndex < notes.size()) {
+                // 再生中の場合は削除されたノートのイベントも削除
+                if (isPlaying) {
+                    removeNoteFromPrecalculatedEvents(notes[clickedNoteIndex]);
+                }
                 notes.erase(notes.begin() + clickedNoteIndex);
             }
         }
@@ -284,7 +276,13 @@ void SequencerGrid::mouseUp(const juce::MouseEvent& event)
         else
         {
             // ドラッグせずにクリックだけの場合は単一ノートを作成
-            notes.emplace_back(currentPreview.pitch, currentPreview.startTick, currentPreview.endTick, false, getCurrentChannel());
+            Note newNote(currentPreview.pitch, currentPreview.startTick, currentPreview.endTick, false, getCurrentChannel());
+            notes.emplace_back(newNote);
+            
+            // 再生中の場合は新規ノートのイベントを追加
+            if (isPlaying) {
+                addNoteToPrecalculatedEvents(newNote);
+            }
         }
     }
     
@@ -314,6 +312,7 @@ void SequencerGrid::createOrUpdateNote(int pitch, int startTick, int endTick)
 
     // 新規作成前のノート数
     int noteCountBefore = notes.size();
+    std::vector<Note> removedNotes; // 削除されるノートを記録
 
     // 重複するノートを削除または分割
     for (size_t i = 0; i < notes.size(); /* インクリメントは中で行う */)
@@ -325,20 +324,35 @@ void SequencerGrid::createOrUpdateNote(int pitch, int startTick, int endTick)
             // 完全に包含されるノートを削除
             if (first <= note.startTick && last >= note.endTick)
             {
+                if (isPlaying) {
+                    removedNotes.push_back(note);
+                }
                 notes.erase(notes.begin() + i);
                 continue;
             }
             // 左側の重複
             else if (first <= note.startTick && last >= note.startTick && last < note.endTick)
             {
-                note.startTick = last + 1;
+                if (isPlaying) {
+                    Note oldNote = note;
+                    note.startTick = last + 1;
+                    updatePrecalculatedEventsForNote(oldNote, note);
+                } else {
+                    note.startTick = last + 1;
+                }
                 ++i;
                 continue;
             }
             // 右側の重複
             else if (first > note.startTick && first <= note.endTick && last >= note.endTick)
             {
-                note.endTick = first - 1;
+                if (isPlaying) {
+                    Note oldNote = note;
+                    note.endTick = first - 1;
+                    updatePrecalculatedEventsForNote(oldNote, note);
+                } else {
+                    note.endTick = first - 1;
+                }
                 ++i;
                 continue;
             }
@@ -346,9 +360,17 @@ void SequencerGrid::createOrUpdateNote(int pitch, int startTick, int endTick)
             else if (first > note.startTick && last < note.endTick)
             {
                 // 右側の新しいノートを作成
-                notes.emplace_back(pitch, last + 1, note.endTick, note.isSelected, note.channel);
-                // 左側のノートを調整
-                note.endTick = first - 1;
+                Note rightNote(pitch, last + 1, note.endTick, note.isSelected, note.channel);
+                notes.emplace_back(rightNote);
+                
+                if (isPlaying) {
+                    Note oldNote = note;
+                    note.endTick = first - 1;
+                    updatePrecalculatedEventsForNote(oldNote, note);
+                    addNoteToPrecalculatedEvents(rightNote);
+                } else {
+                    note.endTick = first - 1;
+                }
                 ++i;
                 continue;
             }
@@ -356,8 +378,21 @@ void SequencerGrid::createOrUpdateNote(int pitch, int startTick, int endTick)
         ++i;
     }
 
+    // 削除されたノートのイベントを削除
+    if (isPlaying) {
+        for (const auto& removedNote : removedNotes) {
+            removeNoteFromPrecalculatedEvents(removedNote);
+        }
+    }
+
     // 新しいノートを追加
-    notes.emplace_back(pitch, first, last, false, getCurrentChannel());
+    Note newNote(pitch, first, last, false, getCurrentChannel());
+    notes.emplace_back(newNote);
+    
+    // 再生中の場合は新規ノートのイベントを追加
+    if (isPlaying) {
+        addNoteToPrecalculatedEvents(newNote);
+    }
 }
 
 void SequencerGrid::createContinuousNotes(int pitch, int startTick, int endTick)
@@ -369,6 +404,8 @@ void SequencerGrid::createContinuousNotes(int pitch, int startTick, int endTick)
     // 範囲チェック
     if (first < 0) first = 0;
     if (last >= totalTicks) last = totalTicks - 1;
+
+    std::vector<Note> removedNotes; // 削除されるノートを記録
 
     // 範囲内の既存のノートを削除
     for (size_t i = 0; i < notes.size(); /* インクリメントは中で行う */)
@@ -382,11 +419,21 @@ void SequencerGrid::createContinuousNotes(int pitch, int startTick, int endTick)
                 (note.endTick >= first && note.endTick <= last) ||
                 (note.startTick <= first && note.endTick >= last))
             {
+                if (isPlaying) {
+                    removedNotes.push_back(note);
+                }
                 notes.erase(notes.begin() + i);
                 continue;
             }
         }
         ++i;
+    }
+
+    // 削除されたノートのイベントを削除
+    if (isPlaying) {
+        for (const auto& removedNote : removedNotes) {
+            removeNoteFromPrecalculatedEvents(removedNote);
+        }
     }
 
     // 範囲内の各グリッド位置にノートを配置
@@ -399,7 +446,13 @@ void SequencerGrid::createContinuousNotes(int pitch, int startTick, int endTick)
         if (nextGridPos > last) nextGridPos = last + 1;
         
         // 連続するノートを作成
-        notes.emplace_back(pitch, currentTick, nextGridPos - 1, false, getCurrentChannel());
+        Note newNote(pitch, currentTick, nextGridPos - 1, false, getCurrentChannel());
+        notes.emplace_back(newNote);
+        
+        // 再生中の場合は新規ノートのイベントを追加
+        if (isPlaying) {
+            addNoteToPrecalculatedEvents(newNote);
+        }
         
         // 次のグリッド位置へ進む
         currentTick = nextGridPos;
@@ -437,6 +490,15 @@ void SequencerGrid::selectNotesInRange(int startTick, int startNote, int endTick
 
 void SequencerGrid::clearSelectedNotes()
 {
+    // 再生中の場合は削除されるノートのイベントを削除
+    if (isPlaying) {
+        for (const auto& note : notes) {
+            if (note.isSelected) {
+                removeNoteFromPrecalculatedEvents(note);
+            }
+        }
+    }
+    
     // 選択されたノートを削除
     notes.erase(
         std::remove_if(notes.begin(), notes.end(), 
@@ -2452,4 +2514,96 @@ void SequencerGrid::setTestStartPosition(int tick)
 void SequencerGrid::clearTestStartPosition()
 {
     testStartTick = -1;
+}
+
+// 動的イベント管理メソッドの実装
+
+void SequencerGrid::addNoteToPrecalculatedEvents(const Note& note)
+{
+    if (!isPlaying)
+        return;
+    
+    // ノートオンイベントを追加
+    PrecalculatedNoteEvent noteOnEvent{
+        note.startTick,
+        note.pitch,
+        note.getDuration(),
+        true,
+        note.channel
+    };
+    
+    // ノートオフイベントを追加
+    int endTick = note.endTick;
+    if (endTick >= totalTicks)
+        endTick = totalTicks - 1;
+    
+    PrecalculatedNoteEvent noteOffEvent{
+        endTick + 1,
+        note.pitch,
+        0,
+        false,
+        note.channel
+    };
+    
+    // 適切な位置に挿入（tick順を維持）
+    auto insertPos = std::lower_bound(precalculatedEvents.begin(), precalculatedEvents.end(),
+                                     noteOnEvent, [](const PrecalculatedNoteEvent& a, const PrecalculatedNoteEvent& b) {
+                                         return a.tick < b.tick;
+                                     });
+    precalculatedEvents.insert(insertPos, noteOnEvent);
+    
+    // ノートオフイベントも挿入
+    insertPos = std::lower_bound(precalculatedEvents.begin(), precalculatedEvents.end(),
+                                noteOffEvent, [](const PrecalculatedNoteEvent& a, const PrecalculatedNoteEvent& b) {
+                                    return a.tick < b.tick;
+                                });
+    precalculatedEvents.insert(insertPos, noteOffEvent);
+    
+    // currentEventIndexを調整（必要に応じて）
+    // 新しく追加されたイベントが現在の再生位置より前にある場合、インデックスを調整
+    if (noteOnEvent.tick <= currentPlayTick && currentEventIndex < precalculatedEvents.size())
+    {
+        // 追加されたイベントの数だけインデックスを調整
+        currentEventIndex += 2; // ノートオンとノートオフの2つのイベント
+    }
+}
+
+void SequencerGrid::removeNoteFromPrecalculatedEvents(const Note& note)
+{
+    if (!isPlaying)
+        return;
+    
+    // 削除対象のイベントを検索して削除
+    auto it = precalculatedEvents.begin();
+    while (it != precalculatedEvents.end())
+    {
+        // 同じピッチ、チャンネル、tick位置のイベントを削除
+        if (it->note == note.pitch && it->channel == note.channel &&
+            ((it->isOn && it->tick == note.startTick) ||
+             (!it->isOn && it->tick == note.endTick + 1)))
+        {
+            // currentEventIndexを調整
+            if (std::distance(precalculatedEvents.begin(), it) < currentEventIndex)
+            {
+                currentEventIndex--;
+            }
+            it = precalculatedEvents.erase(it);
+        }
+        else
+        {
+            ++it;
+        }
+    }
+}
+
+void SequencerGrid::updatePrecalculatedEventsForNote(const Note& oldNote, const Note& newNote)
+{
+    if (!isPlaying)
+        return;
+    
+    // 古いノートのイベントを削除
+    removeNoteFromPrecalculatedEvents(oldNote);
+    
+    // 新しいノートのイベントを追加
+    addNoteToPrecalculatedEvents(newNote);
 }
