@@ -601,7 +601,7 @@ void SequencerGrid::precalculateEvents()
         if (endTick >= totalTicks)
             endTick = totalTicks - 1;
         precalculatedEvents.push_back(PrecalculatedNoteEvent{
-            endTick + 1, // 終了位置の次のtick
+            endTick, // 終了位置で発生
             note.pitch,
             0,
             false,
@@ -691,7 +691,7 @@ void SequencerGrid::startPlayback()
                 if (endTick >= totalTicks)
                     endTick = totalTicks - 1;
                 precalculatedEvents.push_back(PrecalculatedNoteEvent{
-                    endTick + 1, // 終了位置の次のtick
+                    endTick, // 終了位置で発生
                     note.pitch,
                     0,
                     false,
@@ -716,7 +716,7 @@ void SequencerGrid::startPlayback()
         if (endTick >= totalTicks)
             endTick = totalTicks - 1;
         precalculatedEvents.push_back(PrecalculatedNoteEvent{
-            endTick + 1, // 終了位置の次のtick
+            endTick, // 終了位置で発生
             note.pitch,
             0,
             false,
@@ -2531,7 +2531,7 @@ void SequencerGrid::addNoteToPrecalculatedEvents(const Note& note)
         endTick = totalTicks - 1;
     
     PrecalculatedNoteEvent noteOffEvent{
-        endTick + 1,
+        endTick, // 終了位置で発生
         note.pitch,
         0,
         false,
@@ -2606,7 +2606,7 @@ void SequencerGrid::removeNoteFromPrecalculatedEvents(const Note& note)
         // 同じピッチ、チャンネル、tick位置のイベントを削除
         if (it->note == note.pitch && it->channel == note.channel &&
             ((it->isOn && it->tick == note.startTick) ||
-             (!it->isOn && it->tick == note.endTick + 1)))
+             (!it->isOn && it->tick == note.endTick)))
         {
             // currentEventIndexを調整
             if (std::distance(precalculatedEvents.begin(), it) < currentEventIndex)
