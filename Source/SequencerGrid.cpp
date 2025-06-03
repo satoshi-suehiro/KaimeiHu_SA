@@ -53,7 +53,7 @@ void SequencerGrid::resized()
 
 void SequencerGrid::mouseDown(const juce::MouseEvent& event)
 {
-    // qキーが押されている場合はテスト演奏を開始
+    // qキーが押されている場合はテスト演奏を開始（ロック状態でも許可）
     if (juce::KeyPress::isKeyCurrentlyDown(KeyConfig::KEY_TEST_PLAY))
     {
         startTestPlayAtPosition(event.x, event.y);
@@ -68,24 +68,46 @@ void SequencerGrid::mouseDown(const juce::MouseEvent& event)
     // 左側のグリッド位置を取得
     int leftGridTick = findLeftGridPosition(rawTick);
     
-    // ノート作成時は常に左側のグリッドを使用
-    dragStartTick = leftGridTick;
-    
-    dragStartNote = rawNote;
-    editingNotePitch = rawNote; // 編集中のノートを記録
+    // テスト用スタート位置設定キーが押されている場合（ロック状態でも許可）
+    if (juce::KeyPress::isKeyCurrentlyDown(KeyConfig::KEY_SET_TEST_START))
+    {
+        if (leftGridTick >= 0 && leftGridTick < totalTicks)
+        {
+            // クリックした位置の最も右側の小節線を取得
+            int barIndex = getBarFromTick(leftGridTick, barProperties);
+            int barStartTick = getTickPositionForBar(barIndex);
 
-    // 再生位置設定キーが押されている場合（ループマーカー設定）
+            // 小節の始端をテスト用スタート位置として設定
+            setTestStartPosition(barStartTick);
+            gridContent.repaint();
+            return;
+        }
+    }
+
+    // ロック状態の場合、以下の編集操作は制限される
+    if (isEditingLocked())
+    {
+        return;
+    }
+    
+    // 再生位置設定キーが押されている場合
     if (juce::KeyPress::isKeyCurrentlyDown(KeyConfig::KEY_SET_PLAYHEAD))
     {
-        if (dragStartTick >= 0 && dragStartTick < totalTicks)
+        if (leftGridTick >= 0 && leftGridTick < totalTicks)
         {
             // 小節開始位置でドラッグ
-            int bar = getBarFromTick(dragStartTick, barProperties);
+            int bar = getBarFromTick(leftGridTick, barProperties);
             toggleLoopMarker(bar);
             gridContent.repaint();
             return;
         }
     }
+
+    // ノート作成時は常に左側のグリッドを使用
+    dragStartTick = leftGridTick;
+    
+    dragStartNote = rawNote;
+    editingNotePitch = rawNote; // 編集中のノートを記録
 
     // 階名切り替えキーが押されている場合
     if (juce::KeyPress::isKeyCurrentlyDown(KeyConfig::KEY_TOGGLE_KAIMEI))
@@ -107,22 +129,6 @@ void SequencerGrid::mouseDown(const juce::MouseEvent& event)
         {
             // 第二階名選択UIを表示
             showAlternativeKaimeiSelector(rawTick, rawNote);
-            return;
-        }
-    }
-
-    // テスト用スタート位置設定キーが押されている場合
-    if (juce::KeyPress::isKeyCurrentlyDown(KeyConfig::KEY_SET_TEST_START))
-    {
-        if (dragStartTick >= 0 && dragStartTick < totalTicks)
-        {
-            // クリックした位置の最も右側の小節線を取得
-            int barIndex = getBarFromTick(dragStartTick, barProperties);
-            int barStartTick = getTickPositionForBar(barIndex);
-
-            // 小節の始端をテスト用スタート位置として設定
-            setTestStartPosition(barStartTick);
-            gridContent.repaint();
             return;
         }
     }
@@ -184,6 +190,12 @@ void SequencerGrid::mouseDown(const juce::MouseEvent& event)
 
 void SequencerGrid::mouseDrag(const juce::MouseEvent& event)
 {
+    // ロック状態の場合は編集操作を制限
+    if (isEditingLocked())
+    {
+        return;
+    }
+
     if (isDragging)
     {
         auto pos = event.getEventRelativeTo(&gridContent).getPosition();
@@ -234,10 +246,16 @@ void SequencerGrid::mouseDrag(const juce::MouseEvent& event)
 
 void SequencerGrid::mouseUp(const juce::MouseEvent& event)
 {
-    // テスト演奏が有効な場合は停止
+    // テスト演奏が有効な場合は停止（ロック状態でも許可）
     if (currentTestNote.isActive)
     {
         stopTestPlay();
+        return;
+    }
+
+    // ロック状態の場合は編集操作を制限
+    if (isEditingLocked())
+    {
         return;
     }
 
@@ -1177,12 +1195,8 @@ void SequencerGrid::updateTimerInterval()
 
 bool SequencerGrid::keyPressed(const juce::KeyPress& key, juce::Component* originatingComponent)
 {
-    if (key.isKeyCode(KeyConfig::KEY_DELETE_NOTES))
-    {
-        clearSelectedNotes();
-        return true;
-    }
-    else if (key.isKeyCode(KeyConfig::KEY_PLAYBACK_TOGGLE))
+    // ロック状態でも許可されるキー操作
+    if (key.isKeyCode(KeyConfig::KEY_PLAYBACK_TOGGLE))
     {
         if (isPlaying)
             stopPlayback();
@@ -1195,6 +1209,19 @@ bool SequencerGrid::keyPressed(const juce::KeyPress& key, juce::Component* origi
         // rキーが押された場合はテスト用スタート位置をクリア
         clearTestStartPosition();
         gridContent.repaint();
+        return true;
+    }
+    
+    // ロック状態の場合、以下の操作は制限される
+    if (isEditingLocked())
+    {
+        return false; // 編集操作を拒否
+    }
+    
+    // ロック状態でない場合のみ、編集操作を許可
+    if (key.isKeyCode(KeyConfig::KEY_DELETE_NOTES))
+    {
+        clearSelectedNotes();
         return true;
     }
     
@@ -1694,6 +1721,14 @@ void SequencerGrid::GridContent::paint(juce::Graphics& g)
         int testStartX = static_cast<int>(testStartTick * pixelsPerTick + 0.5f);
         g.setColour(juce::Colours::blue);
         g.drawLine(testStartX, 0, testStartX, TOTAL_NOTES * GRID_CELL_SIZE, 3.0f);
+    }
+
+    // ロック状態の表示
+    if (ownerGrid != nullptr && ownerGrid->isEditingLocked())
+    {
+        // 全体に半透明の赤いオーバーレイを表示（さらに薄く）
+        g.setColour(juce::Colours::red.withAlpha(0.03f));
+        g.fillRect(getLocalBounds());
     }
 }
 
@@ -2636,4 +2671,9 @@ void SequencerGrid::updatePrecalculatedEventsForNote(const Note& oldNote, const 
     
     // 新しいノートのイベントを追加
     addNoteToPrecalculatedEvents(newNote);
+}
+
+bool SequencerGrid::isEditingLocked() const
+{
+    return mainComponent != nullptr && mainComponent->isLocked();
 }

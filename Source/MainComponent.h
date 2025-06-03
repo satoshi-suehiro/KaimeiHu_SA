@@ -26,7 +26,8 @@ public:
     // キーボードイベントの処理
     bool keyPressed(const juce::KeyPress& key) override
     {
-        // First let the sequencer handle it
+        // ロック状態でも許可されるキー（SequencerGridで処理されるもの）は
+        // SequencerGridに渡す
         bool sequencerHandled = sequencerGrid->keyPressed(key, this);
         
         if (sequencerHandled)
@@ -46,6 +47,9 @@ public:
     // 全体のbasePitchを取得する関数
     int getGlobalBasePitch() const { return globalBasePitch; }
 
+    // ロック状態の取得
+    bool isLocked() const { return isEditingLocked; }
+
 private:
     void updateMidiOutput();
     void updateBarSettings();
@@ -63,6 +67,7 @@ private:
     juce::TextButton playButton;
     juce::TextButton autoRestartButton;  // 曲の最後で自動的に最初から再生するボタン
     juce::TextButton clearLoopMarkersButton;  // ループマーカーをクリアするボタン
+    juce::TextButton lockButton;        // 編集ロックボタン
     juce::ComboBox midiDeviceBox;
     std::unique_ptr<juce::MidiOutput> midiOutput;
     double tempo = 120.0;
@@ -86,6 +91,9 @@ private:
 
     // チャンネル設定コンポーネント
     std::unique_ptr<ChannelSettingsComponent> channelSettings;
+
+    // ロック状態管理
+    bool isEditingLocked = false;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MainComponent)
 };

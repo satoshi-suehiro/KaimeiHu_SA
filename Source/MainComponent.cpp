@@ -114,6 +114,13 @@ MainComponent::MainComponent()
     clearLoopMarkersButton.setTooltip("Remove all section loop markers");
     addAndMakeVisible(clearLoopMarkersButton);
 
+    // ロックボタンの設定
+    lockButton.setButtonText("Lock");
+    lockButton.setToggleState(false, juce::dontSendNotification);
+    lockButton.setColour(juce::TextButton::buttonOnColourId, juce::Colours::red);
+    lockButton.setTooltip("Lock editing operations - only test play, playhead setting, and playback control remain available");
+    addAndMakeVisible(lockButton);
+
     // キーボードイベントの登録
     setWantsKeyboardFocus(true);
 
@@ -250,6 +257,23 @@ MainComponent::MainComponent()
     {
         sequencerGrid->clearAllLoopMarkers();
         updateBarSettings();
+    };
+
+    // ロックボタンのイベントハンドラ
+    lockButton.onClick = [this]
+    {
+        isEditingLocked = !isEditingLocked;
+        lockButton.setToggleState(isEditingLocked, juce::dontSendNotification);
+        if (isEditingLocked)
+        {
+            lockButton.setButtonText("Unlock");
+        }
+        else
+        {
+            lockButton.setButtonText("Lock");
+        }
+        // ロック状態変更時にグリッドを再描画してロックオーバーレイを更新
+        sequencerGrid->repaint();
     };
 
     // チャンネル設定コンポーネントを初期化
@@ -416,7 +440,7 @@ void MainComponent::resized()
     auto topArea2 = area.removeFromTop(30);
     // auto topArea3 = area.removeFromTop(30); // 削除: 不要になったエリア
 
-    // 1行目: テンポスライダー、再生ボタン、自動リスタートボタン、ループマーカークリアボタン、MIDIデバイス
+    // 1行目: テンポスライダー、再生ボタン、自動リスタートボタン、ループマーカークリアボタン、ロックボタン、MIDIデバイス
     auto tempoArea = topArea.removeFromLeft(200);
     tempoSlider.setBounds(tempoArea.withTrimmedLeft(50));
     
@@ -428,6 +452,7 @@ void MainComponent::resized()
     playButton.setBounds(topArea.removeFromLeft(100).reduced(5));
     autoRestartButton.setBounds(topArea.removeFromLeft(100).reduced(5));
     clearLoopMarkersButton.setBounds(topArea.removeFromLeft(150).reduced(5));
+    lockButton.setBounds(topArea.removeFromLeft(80).reduced(5));
     midiDeviceBox.setBounds(topArea.removeFromLeft(200).reduced(5));
     
     // 2行目: 小節スライダー、ズームコントロール、全体のDo設定

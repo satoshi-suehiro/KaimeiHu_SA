@@ -247,6 +247,9 @@ public:
         return juce::Colours::white; // デフォルトカラー
     }
 
+    // ロック状態をチェックするヘルパーメソッド
+    bool isEditingLocked() const;
+
 private:
     // アクティブなノートの情報（再生中）
     struct ActiveNote {
