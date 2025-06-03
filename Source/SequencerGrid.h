@@ -37,7 +37,7 @@ public:
             : pitch(p), startTick(start), endTick(end), isSelected(selected), channel(ch), 
               useSecondaryKaimei(false), alternativeKaimei("") {}
             
-        int getDuration() const { return endTick - startTick + 1; }
+        int getDuration() const { return endTick - startTick; }
         
         // 階名を取得するメソッド（第二階名も含む）
         juce::String getKaimei(int basePitch) const
@@ -429,6 +429,9 @@ private:
     void moveSelectedNotesDown();    // 選択されたノートを下に移動（-1ピッチ）
     void moveSelectedNotesLeft();    // 選択されたノートを左に移動（前のグリッド線）
     void moveSelectedNotesRight();   // 選択されたノートを右に移動（次のグリッド線）
+
+    // ログ出力メソッド
+    void outputPlaybackLogToFile();  // 再生時のログをファイルに出力
 
     MainComponent* mainComponent = nullptr;  // MainComponentへのポインタ
 
