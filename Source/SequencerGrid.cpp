@@ -2559,12 +2559,16 @@ void SequencerGrid::addNoteToPrecalculatedEvents(const Note& note)
                                 });
     precalculatedEvents.insert(insertPos, noteOffEvent);
     
-    // currentEventIndexを調整（必要に応じて）
-    // 新しく追加されたイベントが現在の再生位置より前にある場合、インデックスを調整
-    if (noteOnEvent.tick <= currentPlayTick && currentEventIndex < precalculatedEvents.size())
+    // currentEventIndexを調整（各イベントが現在の再生位置より前にあるかを個別に確認）
+    int indexAdjustment = 0;
+    if (noteOnEvent.tick <= currentPlayTick)
+        indexAdjustment++;
+    if (noteOffEvent.tick <= currentPlayTick)
+        indexAdjustment++;
+    
+    if (indexAdjustment > 0 && currentEventIndex < precalculatedEvents.size())
     {
-        // 追加されたイベントの数だけインデックスを調整
-        currentEventIndex += 2; // ノートオンとノートオフの2つのイベント
+        currentEventIndex += indexAdjustment;
     }
 }
 
@@ -2572,6 +2576,35 @@ void SequencerGrid::removeNoteFromPrecalculatedEvents(const Note& note)
 {
     if (!isPlaying)
         return;
+    
+    // 削除対象のノートが現在再生中かチェック
+    bool isCurrentlyPlaying = (currentPlayTick >= note.startTick && currentPlayTick <= note.endTick);
+    
+    // 現在再生中のノートの場合、即座にノートオフを送信
+    if (isCurrentlyPlaying)
+    {
+        // activeNotesから削除
+        auto noteKey = std::make_pair(note.pitch, note.channel);
+        auto activeNoteIt = activeNotes.find(noteKey);
+        if (activeNoteIt != activeNotes.end())
+        {
+            // 即座にノートオフイベントを送信
+            if (onNoteEvent)
+            {
+                NoteEvent noteOff = {
+                    note.pitch,
+                    currentPlayTick,
+                    0,
+                    false,      // ノートオフ
+                    note.channel
+                };
+                onNoteEvent(noteOff);
+            }
+            
+            // activeNotesから削除
+            activeNotes.erase(activeNoteIt);
+        }
+    }
     
     // 削除対象のイベントを検索して削除
     auto it = precalculatedEvents.begin();
