@@ -123,6 +123,7 @@ MainComponent::MainComponent()
 
     // キーボードイベントの登録
     setWantsKeyboardFocus(true);
+    addKeyListener(sequencerGrid.get());
 
     // MIDI出力デバイスの設定
     auto midiOutputs = juce::MidiOutput::getAvailableDevices();

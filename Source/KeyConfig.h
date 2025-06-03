@@ -1,11 +1,18 @@
 ﻿#pragma once
 
+#include <juce_gui_basics/juce_gui_basics.h>
+
 namespace KeyConfig
 {
     namespace KeyCodes
     {
         static constexpr int SPACE = 32;
         static constexpr int BACKSPACE = 8;
+        // JUCEの矢印キーのキーコード（実際の値）
+        static const int ARROW_UP = juce::KeyPress::upKey;
+        static const int ARROW_DOWN = juce::KeyPress::downKey;
+        static const int ARROW_LEFT = juce::KeyPress::leftKey;
+        static const int ARROW_RIGHT = juce::KeyPress::rightKey;
     }
 
     // 再生/停止のキー設定
@@ -34,4 +41,10 @@ namespace KeyConfig
 
     // 選択したノート削除
     static constexpr int KEY_DELETE_NOTES = KeyCodes::BACKSPACE;
+
+    // ノート移動用のキー設定
+    static const int KEY_MOVE_UP = KeyCodes::ARROW_UP;
+    static const int KEY_MOVE_DOWN = KeyCodes::ARROW_DOWN;
+    static const int KEY_MOVE_LEFT = KeyCodes::ARROW_LEFT;
+    static const int KEY_MOVE_RIGHT = KeyCodes::ARROW_RIGHT;
 } 

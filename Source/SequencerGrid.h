@@ -424,6 +424,12 @@ private:
     void removeNoteFromPrecalculatedEvents(const Note& note); // 再生中にノートを削除
     void updatePrecalculatedEventsForNote(const Note& oldNote, const Note& newNote); // ノート更新時
 
+    // ノート移動関連
+    void moveSelectedNotesUp();      // 選択されたノートを上に移動（+1ピッチ）
+    void moveSelectedNotesDown();    // 選択されたノートを下に移動（-1ピッチ）
+    void moveSelectedNotesLeft();    // 選択されたノートを左に移動（前のグリッド線）
+    void moveSelectedNotesRight();   // 選択されたノートを右に移動（次のグリッド線）
+
     MainComponent* mainComponent = nullptr;  // MainComponentへのポインタ
 
     // チャンネル設定コンポーネントへの参照

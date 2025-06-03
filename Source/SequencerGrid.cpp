@@ -1224,6 +1224,26 @@ bool SequencerGrid::keyPressed(const juce::KeyPress& key, juce::Component* origi
         clearSelectedNotes();
         return true;
     }
+    else if (key.isKeyCode(KeyConfig::KEY_MOVE_UP))
+    {
+        moveSelectedNotesUp();
+        return true;
+    }
+    else if (key.isKeyCode(KeyConfig::KEY_MOVE_DOWN))
+    {
+        moveSelectedNotesDown();
+        return true;
+    }
+    else if (key.isKeyCode(KeyConfig::KEY_MOVE_LEFT))
+    {
+        moveSelectedNotesLeft();
+        return true;
+    }
+    else if (key.isKeyCode(KeyConfig::KEY_MOVE_RIGHT))
+    {
+        moveSelectedNotesRight();
+        return true;
+    }
     
     return false;
 }
@@ -2676,4 +2696,232 @@ void SequencerGrid::updatePrecalculatedEventsForNote(const Note& oldNote, const 
 bool SequencerGrid::isEditingLocked() const
 {
     return mainComponent != nullptr && mainComponent->isLocked();
+}
+
+// ノート移動関連の実装
+
+void SequencerGrid::moveSelectedNotesUp()
+{
+    bool hasSelectedNotes = false;
+    
+    // 選択されたノートを上に1ピッチ移動
+    for (auto& note : notes)
+    {
+        if (note.isSelected)
+        {
+            hasSelectedNotes = true;
+            
+            // MIDI番号の上限をチェック（127が最大）
+            if (note.pitch < 127)
+            {
+                // 再生中の場合、イベントを更新
+                if (isPlaying)
+                {
+                    Note oldNote = note;
+                    note.pitch++;
+                    updatePrecalculatedEventsForNote(oldNote, note);
+                }
+                else
+                {
+                    note.pitch++;
+                }
+            }
+        }
+    }
+    
+    if (hasSelectedNotes)
+    {
+        gridContent.repaint();
+    }
+}
+
+void SequencerGrid::moveSelectedNotesDown()
+{
+    bool hasSelectedNotes = false;
+    
+    // 選択されたノートを下に1ピッチ移動
+    for (auto& note : notes)
+    {
+        if (note.isSelected)
+        {
+            hasSelectedNotes = true;
+            
+            // MIDI番号の下限をチェック（0が最小）
+            if (note.pitch > 0)
+            {
+                // 再生中の場合、イベントを更新
+                if (isPlaying)
+                {
+                    Note oldNote = note;
+                    note.pitch--;
+                    updatePrecalculatedEventsForNote(oldNote, note);
+                }
+                else
+                {
+                    note.pitch--;
+                }
+            }
+        }
+    }
+    
+    if (hasSelectedNotes)
+    {
+        gridContent.repaint();
+    }
+}
+
+void SequencerGrid::moveSelectedNotesLeft()
+{
+    bool hasSelectedNotes = false;
+    std::vector<Note> selectedNotes;
+    
+    // 選択されたノートを収集
+    for (const auto& note : notes)
+    {
+        if (note.isSelected)
+        {
+            selectedNotes.push_back(note);
+            hasSelectedNotes = true;
+        }
+    }
+    
+    if (!hasSelectedNotes)
+        return;
+    
+    // 最も左のノートの開始位置を見つける
+    int leftmostStartTick = INT_MAX;
+    for (const auto& note : selectedNotes)
+    {
+        leftmostStartTick = std::min(leftmostStartTick, note.startTick);
+    }
+    
+    // 現在位置より前のグリッド位置を探す
+    int targetTick = findLeftGridPosition(leftmostStartTick - 1);
+    
+    // 移動量を計算
+    int moveDelta = targetTick - leftmostStartTick;
+    
+    // 移動量が0以上の場合は移動しない（前に移動できない場合）
+    if (moveDelta >= 0)
+        return;
+    
+    // 選択されたノートを移動
+    for (auto& note : notes)
+    {
+        if (note.isSelected)
+        {
+            // 再生中の場合、イベントを更新
+            if (isPlaying)
+            {
+                Note oldNote = note;
+                note.startTick += moveDelta;
+                note.endTick += moveDelta;
+                
+                // 範囲チェック
+                if (note.startTick < 0)
+                {
+                    int adjustment = -note.startTick;
+                    note.startTick = 0;
+                    note.endTick += adjustment;
+                }
+                
+                updatePrecalculatedEventsForNote(oldNote, note);
+            }
+            else
+            {
+                note.startTick += moveDelta;
+                note.endTick += moveDelta;
+                
+                // 範囲チェック
+                if (note.startTick < 0)
+                {
+                    int adjustment = -note.startTick;
+                    note.startTick = 0;
+                    note.endTick += adjustment;
+                }
+            }
+        }
+    }
+    
+    gridContent.repaint();
+}
+
+void SequencerGrid::moveSelectedNotesRight()
+{
+    bool hasSelectedNotes = false;
+    std::vector<Note> selectedNotes;
+    
+    // 選択されたノートを収集
+    for (const auto& note : notes)
+    {
+        if (note.isSelected)
+        {
+            selectedNotes.push_back(note);
+            hasSelectedNotes = true;
+        }
+    }
+    
+    if (!hasSelectedNotes)
+        return;
+    
+    // 最も左のノートの開始位置を見つける
+    int leftmostStartTick = INT_MAX;
+    for (const auto& note : selectedNotes)
+    {
+        leftmostStartTick = std::min(leftmostStartTick, note.startTick);
+    }
+    
+    // 現在位置より後のグリッド位置を探す
+    int targetTick = findRightGridPosition(leftmostStartTick + 1);
+    
+    // 移動量を計算
+    int moveDelta = targetTick - leftmostStartTick;
+    
+    // 移動量が0以下の場合は移動しない（後に移動できない場合）
+    if (moveDelta <= 0)
+        return;
+    
+    // 選択されたノートを移動
+    for (auto& note : notes)
+    {
+        if (note.isSelected)
+        {
+            // 再生中の場合、イベントを更新
+            if (isPlaying)
+            {
+                Note oldNote = note;
+                note.startTick += moveDelta;
+                note.endTick += moveDelta;
+                
+                // 範囲チェック（totalTicksを超えないように）
+                if (note.endTick >= totalTicks)
+                {
+                    int adjustment = note.endTick - (totalTicks - 1);
+                    note.endTick = totalTicks - 1;
+                    note.startTick -= adjustment;
+                    if (note.startTick < 0)
+                        note.startTick = 0;
+                }
+                
+                updatePrecalculatedEventsForNote(oldNote, note);
+            }
+            else
+            {
+                note.startTick += moveDelta;
+                note.endTick += moveDelta;
+                
+                // 範囲チェック（totalTicksを超えないように）
+                if (note.endTick >= totalTicks)
+                {
+                    int adjustment = note.endTick - (totalTicks - 1);
+                    note.endTick = totalTicks - 1;
+                    note.startTick -= adjustment;
+                    if (note.startTick < 0)
+                        note.startTick = 0;
+                }
+            }
+        }
+    }
+    
+    gridContent.repaint();
 }
