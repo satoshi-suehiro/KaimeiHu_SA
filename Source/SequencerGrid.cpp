@@ -310,9 +310,7 @@ void SequencerGrid::createOrUpdateNote(int pitch, int startTick, int endTick)
     if (first < 0) first = 0;
     if (last >= totalTicks) last = totalTicks - 1;
 
-    // 新規作成前のノート数
-    int noteCountBefore = notes.size();
-    std::vector<Note> removedNotes; // 削除されるノートを記録
+    std::vector<Note> removedNotesWhilePlaying; // 削除されるノートを記録
 
     // 重複するノートを削除または分割
     for (size_t i = 0; i < notes.size(); /* インクリメントは中で行う */)
@@ -325,7 +323,7 @@ void SequencerGrid::createOrUpdateNote(int pitch, int startTick, int endTick)
             if (first <= note.startTick && last >= note.endTick)
             {
                 if (isPlaying) {
-                    removedNotes.push_back(note);
+                    removedNotesWhilePlaying.push_back(note);
                 }
                 notes.erase(notes.begin() + i);
                 continue;
@@ -356,31 +354,13 @@ void SequencerGrid::createOrUpdateNote(int pitch, int startTick, int endTick)
                 ++i;
                 continue;
             }
-            // 中央部分の重複（ノートを2つに分割）
-            else if (first > note.startTick && last < note.endTick)
-            {
-                // 右側の新しいノートを作成
-                Note rightNote(pitch, last + 1, note.endTick, note.isSelected, note.channel);
-                notes.emplace_back(rightNote);
-                
-                if (isPlaying) {
-                    Note oldNote = note;
-                    note.endTick = first - 1;
-                    updatePrecalculatedEventsForNote(oldNote, note);
-                    addNoteToPrecalculatedEvents(rightNote);
-                } else {
-                    note.endTick = first - 1;
-                }
-                ++i;
-                continue;
-            }
         }
         ++i;
     }
 
     // 削除されたノートのイベントを削除
     if (isPlaying) {
-        for (const auto& removedNote : removedNotes) {
+        for (const auto& removedNote : removedNotesWhilePlaying) {
             removeNoteFromPrecalculatedEvents(removedNote);
         }
     }
@@ -405,24 +385,48 @@ void SequencerGrid::createContinuousNotes(int pitch, int startTick, int endTick)
     if (first < 0) first = 0;
     if (last >= totalTicks) last = totalTicks - 1;
 
-    std::vector<Note> removedNotes; // 削除されるノートを記録
+    std::vector<Note> removedNotesWhilePlaying; // 削除されるノートを記録
 
-    // 範囲内の既存のノートを削除
+    // 重複するノートを削除または分割
     for (size_t i = 0; i < notes.size(); /* インクリメントは中で行う */)
     {
         auto& note = notes[i];
-        // チャンネルとピッチの両方が一致する場合のみ削除可能
+        // チャンネルとピッチの両方が一致する場合のみ編集可能
         if (note.pitch == pitch && note.channel == getCurrentChannel())
         {
-            // 完全に範囲内にあるか一部重複するノートを削除
-            if ((note.startTick >= first && note.startTick <= last) ||
-                (note.endTick >= first && note.endTick <= last) ||
-                (note.startTick <= first && note.endTick >= last))
+            // 完全に包含されるノートを削除
+            if (first <= note.startTick && last >= note.endTick)
             {
                 if (isPlaying) {
-                    removedNotes.push_back(note);
+                    removedNotesWhilePlaying.push_back(note);
                 }
                 notes.erase(notes.begin() + i);
+                continue;
+            }
+            // 左側の重複
+            else if (first <= note.startTick && last >= note.startTick && last < note.endTick)
+            {
+                if (isPlaying) {
+                    Note oldNote = note;
+                    note.startTick = last + 1;
+                    updatePrecalculatedEventsForNote(oldNote, note);
+                } else {
+                    note.startTick = last + 1;
+                }
+                ++i;
+                continue;
+            }
+            // 右側の重複
+            else if (first > note.startTick && first <= note.endTick && last >= note.endTick)
+            {
+                if (isPlaying) {
+                    Note oldNote = note;
+                    note.endTick = first - 1;
+                    updatePrecalculatedEventsForNote(oldNote, note);
+                } else {
+                    note.endTick = first - 1;
+                }
+                ++i;
                 continue;
             }
         }
@@ -431,7 +435,7 @@ void SequencerGrid::createContinuousNotes(int pitch, int startTick, int endTick)
 
     // 削除されたノートのイベントを削除
     if (isPlaying) {
-        for (const auto& removedNote : removedNotes) {
+        for (const auto& removedNote : removedNotesWhilePlaying) {
             removeNoteFromPrecalculatedEvents(removedNote);
         }
     }
