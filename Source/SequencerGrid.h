@@ -289,12 +289,12 @@ private:
         GridContent(std::vector<Note>& n, int& cpt, bool& ip, std::vector<BarProperties>& bp,
                    std::vector<GridLinePosition>& glp, bool& ucp, int& ct,
                    std::vector<PrecalculatedBarEvent>& pbe, int& cbi,
-                   int& dpt, int& cli, std::vector<LoopMarker>& lm,
+                   int& dpt, std::vector<LoopMarker>& lm,
                    NotePreview& cp, float& ppt, int& tst)
             : notes(n), currentPlayTick(cpt), isPlaying(ip), barProperties(bp),
               gridLinePositions(glp), useCustomPlayPosition(ucp), customPlayTick(ct),
               precalculatedBarEvents(pbe), currentBarIndex(cbi),
-              displayPlayTick(dpt), currentLoopIteration(cli), loopMarkers(lm),
+              displayPlayTick(dpt), loopMarkers(lm),
               currentPreview(cp), pixelsPerTick(ppt), testStartTick(tst),
               ownerGrid(nullptr) // 初期化
         {
@@ -315,7 +315,6 @@ private:
         std::vector<PrecalculatedBarEvent>& precalculatedBarEvents;
         int& currentBarIndex;
         int& displayPlayTick;
-        int& currentLoopIteration;
         std::vector<LoopMarker>& loopMarkers;
         NotePreview& currentPreview;
         float& pixelsPerTick;
@@ -348,7 +347,6 @@ private:
     std::vector<LoopMarker> loopMarkers;  // 部分ループマーカーのリスト
     std::vector<PrecalculatedLoopEvent> precalculatedLoopEvents;  // 事前計算された部分ループイベント
     int allTicksPerLoop = 0;         // 1ループあたりの総tick数
-    int currentLoopIteration = 0;    // 現在のループ回数
     
     // イベント関連
     std::vector<PrecalculatedNoteEvent> precalculatedEvents;  // 事前計算されたイベントリスト

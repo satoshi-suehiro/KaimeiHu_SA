@@ -12,7 +12,7 @@ SequencerGrid::SequencerGrid(int bars)
       gridContent(notes, currentPlayTick, isPlaying, barProperties,
                  gridLinePositions, useCustomPlayPosition, customPlayTick,
                  precalculatedBarEvents, currentBarIndex,
-                 displayPlayTick, currentLoopIteration, loopMarkers, currentPreview, pixelsPerTick, testStartTick)
+                 displayPlayTick, loopMarkers, currentPreview, pixelsPerTick, testStartTick)
 {
     // GridContentに所有者を設定
     gridContent.setOwnerGrid(this);
@@ -639,7 +639,6 @@ void SequencerGrid::startPlayback()
     }
     
     isPlaying = true;
-    currentLoopIteration = 1;  // ループ回数を初期化
     
     // イベントを事前計算
     precalculatedEvents.clear();
@@ -938,9 +937,6 @@ void SequencerGrid::timerCallback()
             
             // ループイベントを再計算
             precalculateLoopEvents();
-            
-            // ループ回数をインクリメント
-            currentLoopIteration++;
         }
         else
         {
@@ -1101,9 +1097,6 @@ void SequencerGrid::processLoopEvents(int currentTick)
                     }
                 }
                 activeNotes.clear();
-                
-                // ループ回数をインクリメント
-                currentLoopIteration++;
                 
                 break;
             }
