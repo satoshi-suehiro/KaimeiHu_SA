@@ -348,6 +348,32 @@ void SequencerGrid::createOrUpdateNote(int pitch, int startTick, int endTick,
                 notes.erase(notes.begin() + i);
                 continue;
             }
+            // 新しいノートが既存ノートに完全に含まれる場合（真ん中をくり抜き）
+            else if (first > note.startTick && last < note.endTick)
+            {
+                // 元のノートを2つに分割
+                Note leftNote = note;
+                leftNote.endTick = first;
+                
+                Note rightNote = note;
+                rightNote.startTick = last;
+                
+                if (isPlaying) {
+                    // 元のノートのイベントを削除
+                    removeNoteFromPrecalculatedEvents(note);
+                    // 分割されたノートのイベントを追加
+                    addNoteToPrecalculatedEvents(leftNote);
+                    addNoteToPrecalculatedEvents(rightNote);
+                }
+                
+                // 元のノートを削除
+                notes.erase(notes.begin() + i);
+                
+                // 分割されたノートを追加
+                notes.emplace_back(leftNote);
+                notes.emplace_back(rightNote);
+                continue;
+            }
             // 左側の重複
             else if (first <= note.startTick && last >= note.startTick && last < note.endTick)
             {
