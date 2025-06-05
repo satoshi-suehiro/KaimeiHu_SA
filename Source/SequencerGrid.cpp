@@ -1811,11 +1811,11 @@ void SequencerGrid::setBarProperties(int barIndex, const BarProperties& barPrope
         barProperties[barIndex] = barProperty;
         totalTicks = getTotalTicks();
         
-        // basePitchが実際に変更された場合のみ、その小節のノートの階名をリセット
-        if (oldBasePitch != barProperty.basePitch)
-        {
-            updateNotesKaimeiForBar(barIndex);
-        }
+        // basePitch変更時の階名リセットを削除（階名設定は保持される）
+        // if (oldBasePitch != barProperty.basePitch)
+        // {
+        //     updateNotesKaimeiForBar(barIndex);
+        // }
         
         // ノートの範囲を調整
         adjustNotesToTotalTicks();
@@ -2133,11 +2133,11 @@ void SequencerGrid::setBasePitch(int barIndex, int basePitch)
         
         barProperties[barIndex].basePitch = basePitch;
         
-        // basePitchが実際に変更された場合のみ、その小節のノートの階名をリセット
-        if (oldBasePitch != basePitch)
-        {
-            updateNotesKaimeiForBar(barIndex);
-        }
+        // basePitch変更時の階名リセットを削除（階名設定は保持される）
+        // if (oldBasePitch != basePitch)
+        // {
+        //     updateNotesKaimeiForBar(barIndex);
+        // }
         
         gridContent.repaint();
     }
@@ -2184,11 +2184,11 @@ void SequencerGrid::setDoRelationId(int barIndex, int relationId)
         // 更新した設定を適用
         barProperties[barIndex] = barProperty;
         
-        // basePitchが実際に変更された場合のみ、その小節のノートの階名をリセット
-        if (oldBasePitch != newBasePitch)
-        {
-            updateNotesKaimeiForBar(barIndex);
-        }
+        // basePitch変更時の階名リセットを削除（階名設定は保持される）
+        // if (oldBasePitch != newBasePitch)
+        // {
+        //     updateNotesKaimeiForBar(barIndex);
+        // }
         
         // グリッドの再描画
         gridContent.repaint();
@@ -2216,11 +2216,11 @@ void SequencerGrid::updateAllBarsBasePitch(int globalBasePitch)
         int newBasePitch = BarProperties::calculateBasePitch(globalBasePitch, relationId);
         barProperties[barIndex].basePitch = newBasePitch;
         
-        // basePitchが実際に変更された場合のみ、その小節のノートの階名をリセット
-        if (oldBasePitch != newBasePitch)
-        {
-            updateNotesKaimeiForBar(barIndex);
-        }
+        // basePitch変更時の階名リセットを削除（階名設定は保持される）
+        // if (oldBasePitch != newBasePitch)
+        // {
+        //     updateNotesKaimeiForBar(barIndex);
+        // }
     }
     
     // グリッドの再描画
