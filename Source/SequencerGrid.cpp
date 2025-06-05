@@ -317,7 +317,10 @@ void SequencerGrid::mouseUp(const juce::MouseEvent& event)
 
 // 新しいノート操作メソッド
 
-void SequencerGrid::createOrUpdateNote(int pitch, int startTick, int endTick)
+void SequencerGrid::createOrUpdateNote(int pitch, int startTick, int endTick, 
+                                      bool isSelected, 
+                                      bool useSecondaryKaimei, 
+                                      const juce::String& alternativeKaimei)
 {
     // 開始と終了を正規化
     int first = std::min(startTick, endTick);
@@ -383,7 +386,9 @@ void SequencerGrid::createOrUpdateNote(int pitch, int startTick, int endTick)
     }
 
     // 新しいノートを追加
-    Note newNote(pitch, first, last, false, getCurrentChannel());
+    Note newNote(pitch, first, last, isSelected, getCurrentChannel());
+    newNote.useSecondaryKaimei = useSecondaryKaimei;
+    newNote.alternativeKaimei = alternativeKaimei;
     notes.emplace_back(newNote);
     
     // 再生中の場合は新規ノートのイベントを追加
@@ -2747,23 +2752,30 @@ void SequencerGrid::moveSelectedNotesUp()
     if (highestPitch >= 127)
         return;
     
-    // 選択されたノートを上に1ピッチ移動
-    for (auto& note : notes)
+    // 選択されたノートを削除（再生中の場合はイベントも削除）
+    for (auto it = notes.begin(); it != notes.end(); )
     {
-        if (note.isSelected)
+        if (it->isSelected)
         {
-            // 再生中の場合、イベントを更新
             if (isPlaying)
             {
-                Note oldNote = note;
-                note.pitch++;
-                updatePrecalculatedEventsForNote(oldNote, note);
+                removeNoteFromPrecalculatedEvents(*it);
             }
-            else
-            {
-                note.pitch++;
-            }
+            it = notes.erase(it);
         }
+        else
+        {
+            ++it;
+        }
+    }
+    
+    // 新しい位置にノートを作成（オーバーラップ処理付き）
+    for (const auto& note : selectedNotes)
+    {
+        createOrUpdateNote(note.pitch + 1, note.startTick, note.endTick, 
+                          true, // 移動後も選択状態を保持
+                          note.useSecondaryKaimei, 
+                          note.alternativeKaimei);
     }
     
     gridContent.repaint();
@@ -2798,23 +2810,30 @@ void SequencerGrid::moveSelectedNotesDown()
     if (lowestPitch <= 0)
         return;
     
-    // 選択されたノートを下に1ピッチ移動
-    for (auto& note : notes)
+    // 選択されたノートを削除（再生中の場合はイベントも削除）
+    for (auto it = notes.begin(); it != notes.end(); )
     {
-        if (note.isSelected)
+        if (it->isSelected)
         {
-            // 再生中の場合、イベントを更新
             if (isPlaying)
             {
-                Note oldNote = note;
-                note.pitch--;
-                updatePrecalculatedEventsForNote(oldNote, note);
+                removeNoteFromPrecalculatedEvents(*it);
             }
-            else
-            {
-                note.pitch--;
-            }
+            it = notes.erase(it);
         }
+        else
+        {
+            ++it;
+        }
+    }
+    
+    // 新しい位置にノートを作成（オーバーラップ処理付き）
+    for (const auto& note : selectedNotes)
+    {
+        createOrUpdateNote(note.pitch - 1, note.startTick, note.endTick, 
+                          true, // 移動後も選択状態を保持
+                          note.useSecondaryKaimei, 
+                          note.alternativeKaimei);
     }
     
     gridContent.repaint();
@@ -2855,25 +2874,32 @@ void SequencerGrid::moveSelectedNotesLeft()
     if (moveDelta == 0)
         return;
     
-    // 選択されたノートを移動
-    for (auto& note : notes)
+    // 選択されたノートを削除（再生中の場合はイベントも削除）
+    for (auto it = notes.begin(); it != notes.end(); )
     {
-        if (note.isSelected)
+        if (it->isSelected)
         {
-            // 再生中の場合、イベントを更新
             if (isPlaying)
             {
-                Note oldNote = note;
-                note.startTick += moveDelta;
-                note.endTick += moveDelta;
-                updatePrecalculatedEventsForNote(oldNote, note);
+                removeNoteFromPrecalculatedEvents(*it);
             }
-            else
-            {
-                note.startTick += moveDelta;
-                note.endTick += moveDelta;
-            }
+            it = notes.erase(it);
         }
+        else
+        {
+            ++it;
+        }
+    }
+    
+    // 新しい位置にノートを作成
+    for (const auto& note : selectedNotes)
+    {
+        int newStartTick = note.startTick + moveDelta;
+        int newEndTick = note.endTick + moveDelta;
+        createOrUpdateNote(note.pitch, newStartTick, newEndTick, 
+                          true, // 移動後も選択状態を保持
+                          note.useSecondaryKaimei, 
+                          note.alternativeKaimei);
     }
     
     gridContent.repaint();
@@ -2917,25 +2943,32 @@ void SequencerGrid::moveSelectedNotesRight()
     if (rightmostEndTick + moveDelta > totalTicks)
         return;
     
-    // 選択されたノートを移動
-    for (auto& note : notes)
+    // 選択されたノートを削除（再生中の場合はイベントも削除）
+    for (auto it = notes.begin(); it != notes.end(); )
     {
-        if (note.isSelected)
+        if (it->isSelected)
         {
-            // 再生中の場合、イベントを更新
             if (isPlaying)
             {
-                Note oldNote = note;
-                note.startTick += moveDelta;
-                note.endTick += moveDelta;
-                updatePrecalculatedEventsForNote(oldNote, note);
+                removeNoteFromPrecalculatedEvents(*it);
             }
-            else
-            {
-                note.startTick += moveDelta;
-                note.endTick += moveDelta;
-            }
+            it = notes.erase(it);
         }
+        else
+        {
+            ++it;
+        }
+    }
+    
+    // 新しい位置にノートを作成
+    for (const auto& note : selectedNotes)
+    {
+        int newStartTick = note.startTick + moveDelta;
+        int newEndTick = note.endTick + moveDelta;
+        createOrUpdateNote(note.pitch, newStartTick, newEndTick, 
+                          true, // 移動後も選択状態を保持
+                          note.useSecondaryKaimei, 
+                          note.alternativeKaimei);
     }
     
     gridContent.repaint();
@@ -3169,7 +3202,6 @@ void SequencerGrid::pasteNotesAtPosition(int targetTick)
     }
     
     // 相対位置を保持してペースト
-    std::vector<Note> notesToAdd;
     for (const auto& note : copiedNotes)
     {
         // 相対位置を計算
@@ -3186,26 +3218,8 @@ void SequencerGrid::pasteNotesAtPosition(int targetTick)
             continue;
         }
         
-        // 新しいノートを作成（選択状態はfalseに設定）
-        Note newNote = note;
-        newNote.startTick = newStartTick;
-        newNote.endTick = newEndTick;
-        newNote.isSelected = false;
-        newNote.channel = getCurrentChannel(); // 現在のチャンネルを使用
-        
-        notesToAdd.push_back(newNote);
-    }
-    
-    // ノートを追加
-    for (const auto& note : notesToAdd)
-    {
-        notes.push_back(note);
-        
-        // 再生中の場合、事前計算されたイベントにも追加
-        if (isPlaying)
-        {
-            addNoteToPrecalculatedEvents(note);
-        }
+        // createOrUpdateNoteを使用してオーバーラップ処理付きでノートを作成
+        createOrUpdateNote(note.pitch, newStartTick, newEndTick);
     }
     
     gridContent.repaint();

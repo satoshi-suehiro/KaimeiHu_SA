@@ -403,7 +403,10 @@ private:
     void updateMsPerTick();
     
     // ノート操作関連
-    void createOrUpdateNote(int pitch, int startTick, int endTick);
+    void createOrUpdateNote(int pitch, int startTick, int endTick, 
+                           bool isSelected = false, 
+                           bool useSecondaryKaimei = false, 
+                           const juce::String& alternativeKaimei = "");
     void createContinuousNotes(int pitch, int startTick, int endTick);
     void selectNotesInRange(int startTick, int startNote, int endTick, int endNote);
     void clearSelectedNotes();
