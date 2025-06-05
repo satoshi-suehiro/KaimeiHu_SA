@@ -528,8 +528,8 @@ void SequencerGrid::selectNotesInRange(int startTick, int startNote, int endTick
     {
         if (isNoteEditable(note) && note.pitch >= minNote && note.pitch <= maxNote)
         {
-            // 選択範囲とノートが重なるかをチェック
-            bool isOverlapping = (note.startTick <= maxTick && note.endTick >= minTick);
+            // ノートの終了位置が選択範囲の開始位置と同じ場合は重なりとみなさない
+            bool isOverlapping = (note.startTick < maxTick && note.endTick > minTick);
             if (isOverlapping)
             {
                 note.isSelected = true;
