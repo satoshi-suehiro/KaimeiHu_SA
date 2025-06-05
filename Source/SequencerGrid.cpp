@@ -3155,6 +3155,12 @@ void SequencerGrid::pasteNotesAtPosition(int targetTick)
         return;
     }
     
+    // ペースト時点で既存の全ノートの選択状態をクリア
+    for (auto& note : notes)
+    {
+        note.isSelected = false;
+    }
+    
     // コピーされたノート群の最も左の開始位置を見つける
     int minStartTick = INT_MAX;
     for (const auto& note : copiedNotes)
