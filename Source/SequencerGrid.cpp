@@ -1218,6 +1218,24 @@ bool SequencerGrid::keyPressed(const juce::KeyPress& key, juce::Component* origi
         return false; // 編集操作を拒否
     }
     
+    // コピー・ペースト機能（Ctrl+C, Ctrl+V）
+    if (key.getModifiers().isCtrlDown())
+    {
+        // デバッグ用：押されたキーの文字を確認
+        char pressedChar = key.getTextCharacter();
+
+        if (key.getKeyCode() == KeyConfig::KEY_COPY)
+        {
+            copySelectedNotes();
+            return true;
+        }
+        else if (key.getKeyCode() == KeyConfig::KEY_PASTE)
+        {
+            pasteNotes();
+            return true;
+        }
+    }
+    
     // ロック状態でない場合のみ、編集操作を許可
     if (key.isKeyCode(KeyConfig::KEY_DELETE_NOTES))
     {
@@ -3049,9 +3067,140 @@ void SequencerGrid::outputPlaybackLogToFile()
     
     logContent << "=== End of Log ===\n\n\n";
     
-    // ファイルに書き込み（毎回新規作成）
-    logFile.replaceWithText(logContent);
+    // デバッグ: コピーされたノートの情報も出力
+    logContent << "\n[Copied Notes Debug Information]\n";
+    logContent << "Number of copied notes: " << copiedNotes.size() << "\n";
+    if (!copiedNotes.empty())
+    {
+        for (size_t i = 0; i < copiedNotes.size(); ++i)
+        {
+            const auto& note = copiedNotes[i];
+            logContent << "  Note " << (i + 1) << ": Pitch=" << note.pitch 
+                      << ", StartTick=" << note.startTick 
+                      << ", EndTick=" << note.endTick 
+                      << ", Channel=" << note.channel << "\n";
+        }
+    }
+    else
+    {
+        logContent << "  No notes copied.\n";
+    }
     
-    // コンソールにも出力
-    DBG("Playback log written to: " << logFile.getFullPathName());
+    // ファイルに書き込み
+    logFile.replaceWithText(logContent);
+}
+
+// デバッグ用：シンプルなメッセージをファイルに書き込む
+void SequencerGrid::writeDebugMessage(const juce::String& message, bool append)
+{
+    juce::File logFile = juce::File::getCurrentWorkingDirectory().getChildFile("playback_log.txt");
+    
+    if (append)
+    {
+        // 追記モード：既存の内容に追加
+        logFile.appendText(message + "\n");
+    }
+    else
+    {
+        // 上書きモード：ファイル全体を置き換え
+        logFile.replaceWithText(message);
+    }
+}
+
+
+
+// コピー・ペースト機能の実装
+void SequencerGrid::copySelectedNotes()
+{
+    copiedNotes.clear();
+    
+    // 選択されたノートをコピー
+    for (const auto& note : notes)
+    {
+        if (note.isSelected)
+        {
+            copiedNotes.push_back(note);
+        }
+    }
+}
+
+void SequencerGrid::pasteNotes()
+{
+    if (copiedNotes.empty())
+    {
+        return; // コピーされたノートがない場合は何もしない
+    }
+    
+    // 現在のマウス位置を取得
+    auto globalMousePos = juce::Desktop::getInstance().getMainMouseSource().getScreenPosition();
+    auto localMousePos = getLocalPoint(nullptr, globalMousePos.toInt());
+    
+    // グリッドコンテンツ内の相対位置に変換
+    auto gridPos = localMousePos - gridContent.getPosition();
+    int rawTick = xToTick(gridPos.x);
+    int targetTick = findLeftGridPosition(rawTick);
+    
+    if (targetTick < 0 || targetTick >= totalTicks)
+    {
+        return; // 無効な位置の場合は何もしない
+    }
+    
+    pasteNotesAtPosition(targetTick);
+}
+
+void SequencerGrid::pasteNotesAtPosition(int targetTick)
+{
+    if (copiedNotes.empty())
+    {
+        return;
+    }
+    
+    // コピーされたノート群の最も左の開始位置を見つける
+    int minStartTick = INT_MAX;
+    for (const auto& note : copiedNotes)
+    {
+        minStartTick = std::min(minStartTick, note.startTick);
+    }
+    
+    // 相対位置を保持してペースト
+    std::vector<Note> notesToAdd;
+    for (const auto& note : copiedNotes)
+    {
+        // 相対位置を計算
+        int relativeStartTick = note.startTick - minStartTick;
+        int relativeDuration = note.getDuration();
+        
+        // 新しい位置を計算
+        int newStartTick = targetTick + relativeStartTick;
+        int newEndTick = newStartTick + relativeDuration;
+        
+        // ペースト後のノートがグリッドの右端を超える場合はスキップ
+        if (newEndTick > totalTicks)
+        {
+            continue;
+        }
+        
+        // 新しいノートを作成（選択状態はfalseに設定）
+        Note newNote = note;
+        newNote.startTick = newStartTick;
+        newNote.endTick = newEndTick;
+        newNote.isSelected = false;
+        newNote.channel = getCurrentChannel(); // 現在のチャンネルを使用
+        
+        notesToAdd.push_back(newNote);
+    }
+    
+    // ノートを追加
+    for (const auto& note : notesToAdd)
+    {
+        notes.push_back(note);
+        
+        // 再生中の場合、事前計算されたイベントにも追加
+        if (isPlaying)
+        {
+            addNoteToPrecalculatedEvents(note);
+        }
+    }
+    
+    gridContent.repaint();
 }

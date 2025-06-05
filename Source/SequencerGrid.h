@@ -192,6 +192,11 @@ public:
     void showAlternativeKaimeiSelector(int tick, int pitch);       // 第二階名選択UIを表示
     void closeCurrentKaimeiSelector();                             // 現在の第二階名選択UIを閉じる
 
+    // コピー・ペースト機能
+    void copySelectedNotes();                                      // 選択されたノートをコピー
+    void pasteNotes();                                             // コピーしたノートをペースト
+    void pasteNotesAtPosition(int targetTick);                     // 指定位置にノートをペースト
+
     // プレビュー演奏機能関連（qキー機能）
     void startTestPlayAtPosition(int x, int y);                    // 指定位置でテスト演奏を開始
     void stopTestPlay();                                           // テスト演奏を停止
@@ -432,6 +437,9 @@ private:
 
     // ログ出力メソッド
     void outputPlaybackLogToFile();  // 再生時のログをファイルに出力
+    
+    // デバッグ用メソッド
+    void writeDebugMessage(const juce::String& message, bool append = false);  // デバッグメッセージをファイルに書き込み
 
     MainComponent* mainComponent = nullptr;  // MainComponentへのポインタ
 
@@ -498,4 +506,7 @@ private:
 
     // テスト用スタート位置機能
     int testStartTick = -1;
+
+    // コピー・ペースト機能用
+    std::vector<Note> copiedNotes;                                 // コピーされたノートのリスト
 };

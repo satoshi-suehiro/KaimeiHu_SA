@@ -47,4 +47,8 @@ namespace KeyConfig
     static const int KEY_MOVE_DOWN = KeyCodes::ARROW_DOWN;
     static const int KEY_MOVE_LEFT = KeyCodes::ARROW_LEFT;
     static const int KEY_MOVE_RIGHT = KeyCodes::ARROW_RIGHT;
+
+    // コピー・ペースト用のキー設定
+    static constexpr char KEY_COPY = 'C';      // Ctrl+C (大文字のキーコードが返される)
+    static constexpr char KEY_PASTE = 'V';     // Ctrl+V (大文字のキーコードが返される)
 } 
