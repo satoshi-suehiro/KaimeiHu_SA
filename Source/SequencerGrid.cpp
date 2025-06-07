@@ -43,7 +43,7 @@ SequencerGrid::~SequencerGrid()
 
 void SequencerGrid::paint(juce::Graphics& g)
 {
-    g.fillAll(juce::Colours::darkgrey);
+    g.fillAll(juce::Colour(static_cast<juce::uint8>(75), static_cast<juce::uint8>(75), static_cast<juce::uint8>(75)));
 }
 
 void SequencerGrid::resized()

@@ -1,0 +1,850 @@
+#include "ChordRegistrationComponent.h"
+#include "MainComponent.h"
+#include "SequencerGrid.h"
+#include "GridVisualConfig.h"
+
+//==============================================================================
+// ChordSettingsWindow::ContentComponent の実装
+//==============================================================================
+
+ChordSettingsWindow::ContentComponent::ContentComponent(Chord& chord, std::function<void()> onUpdate, std::function<void()> onDelete)
+    : chordRef(chord), updateCallback(onUpdate), deleteCallback(onDelete), deleteButton("Delete")
+{
+    setupComboBoxes();
+    
+    // Delete button setup
+    deleteButton.setColour(juce::TextButton::buttonColourId, juce::Colours::red);
+    deleteButton.setColour(juce::TextButton::textColourOffId, juce::Colours::white);
+    deleteButton.onClick = [this]() {
+        if (deleteCallback) deleteCallback();
+    };
+    addAndMakeVisible(deleteButton);
+    
+    // Tension buttons setup
+    juce::StringArray tensionOptions = {"b9", "9", "#9", "11", "#11", "b5", "b13", "13"};
+    for (const auto& tension : tensionOptions) {
+        auto button = std::make_unique<juce::ToggleButton>(tension);
+        button->setToggleState(chordRef.tensions.contains(tension), juce::dontSendNotification);
+        button->onClick = [this]() { updateTensions(); };
+        button->setColour(juce::ToggleButton::textColourId, juce::Colours::black);
+        button->setColour(juce::ToggleButton::tickColourId, juce::Colours::black);
+        button->setColour(juce::ToggleButton::tickDisabledColourId, juce::Colours::darkgrey);
+        addAndMakeVisible(*button);
+        tensionButtons.push_back(std::move(button));
+    }
+    
+    setSize(400, 350);
+}
+
+void ChordSettingsWindow::ContentComponent::setupComboBoxes()
+{
+    // Prefix ComboBox
+    prefixCombo.addItem("(none)", 1);  // 空文字列の代わりに "(none)" を表示
+    juce::StringArray prefixOptions = {"+#1", "+#2", "+#3", "+#4", "+#5", "+#6", "+#7", "+b7", "+b6", "+b5", "+b4", "+b3", "+b2", "+b1"};
+    for (int i = 0; i < prefixOptions.size(); ++i) {
+        prefixCombo.addItem(prefixOptions[i], i + 2);
+    }
+    
+    // 現在の値に基づいて選択状態を設定
+    if (chordRef.prefix.isEmpty()) {
+        prefixCombo.setSelectedItemIndex(0);  // "(none)" を選択
+    } else {
+        int index = prefixOptions.indexOf(chordRef.prefix);
+        prefixCombo.setSelectedItemIndex(index >= 0 ? index + 1 : 0);
+    }
+    
+    prefixCombo.onChange = [this]() {
+        juce::String selectedText = prefixCombo.getText();
+        chordRef.prefix = (selectedText == "(none)") ? "" : selectedText;
+        if (updateCallback) updateCallback();
+    };
+    addAndMakeVisible(prefixCombo);
+    
+    // Root ComboBox
+    juce::StringArray rootOptions = {"?", "Do", "Di", "Ra", "Re", "Ri", "Ma", "Mi", "Fa", "Fi", "Sa", "So", "Si", "Lo", "La", "Li", "Ta", "Ti"};
+    for (int i = 0; i < rootOptions.size(); ++i) {
+        rootCombo.addItem(rootOptions[i], i + 1);
+    }
+    rootCombo.setSelectedItemIndex(rootOptions.indexOf(chordRef.root));
+    rootCombo.onChange = [this]() {
+        chordRef.root = rootCombo.getText();
+        if (updateCallback) updateCallback();
+    };
+    addAndMakeVisible(rootCombo);
+    
+    // 3&7 ComboBox
+    chord3and7Combo.addItem("(none)", 1);  // 空文字列の代わりに "(none)" を表示
+    juce::StringArray chord3and7Options = {"?", "maj", "m", "maj7", "7", "m7", "m maj7", "m7(b5)", "dim", "dim7", "sus4", "sus2"};
+    for (int i = 0; i < chord3and7Options.size(); ++i) {
+        chord3and7Combo.addItem(chord3and7Options[i], i + 2);
+    }
+    
+    // 現在の値に基づいて選択状態を設定
+    if (chordRef.chord3and7.isEmpty()) {
+        chord3and7Combo.setSelectedItemIndex(0);  // "(none)" を選択
+    } else {
+        int index = chord3and7Options.indexOf(chordRef.chord3and7);
+        chord3and7Combo.setSelectedItemIndex(index >= 0 ? index + 1 : 0);
+    }
+    
+    chord3and7Combo.onChange = [this]() {
+        juce::String selectedText = chord3and7Combo.getText();
+        chordRef.chord3and7 = (selectedText == "(none)") ? "" : selectedText;
+        if (updateCallback) updateCallback();
+    };
+    addAndMakeVisible(chord3and7Combo);
+    
+    // Base ComboBox
+    baseCombo.addItem("(none)", 1);  // 空文字列の代わりに "(none)" を表示
+    juce::StringArray baseOptions = {"Do", "Di", "Ra", "Re", "Ri", "Ma", "Mi", "Fa", "Fi", "Sa", "So", "Si", "Lo", "La", "Li", "Ta", "Ti"};
+    for (int i = 0; i < baseOptions.size(); ++i) {
+        baseCombo.addItem(baseOptions[i], i + 2);
+    }
+    
+    // 現在の値に基づいて選択状態を設定
+    if (chordRef.base.isEmpty()) {
+        baseCombo.setSelectedItemIndex(0);  // "(none)" を選択
+    } else {
+        int index = baseOptions.indexOf(chordRef.base);
+        baseCombo.setSelectedItemIndex(index >= 0 ? index + 1 : 0);
+    }
+    
+    baseCombo.onChange = [this]() {
+        juce::String selectedText = baseCombo.getText();
+        chordRef.base = (selectedText == "(none)") ? "" : selectedText;
+        if (updateCallback) updateCallback();
+    };
+    addAndMakeVisible(baseCombo);
+    
+    // BaseChord3&7 ComboBox
+    baseChord3and7Combo.addItem("(none)", 1);  // 空文字列の代わりに "(none)" を表示
+    juce::StringArray baseChord3and7Options = {"?", "maj", "m", "maj7", "7", "m7", "m maj7", "m7(b5)", "dim", "dim7", "sus4", "sus2"};
+    for (int i = 0; i < baseChord3and7Options.size(); ++i) {
+        baseChord3and7Combo.addItem(baseChord3and7Options[i], i + 2);
+    }
+    
+    // 現在の値に基づいて選択状態を設定
+    if (chordRef.baseChord3and7.isEmpty()) {
+        baseChord3and7Combo.setSelectedItemIndex(0);  // "(none)" を選択
+    } else {
+        int index = baseChord3and7Options.indexOf(chordRef.baseChord3and7);
+        baseChord3and7Combo.setSelectedItemIndex(index >= 0 ? index + 1 : 0);
+    }
+    
+    baseChord3and7Combo.onChange = [this]() {
+        juce::String selectedText = baseChord3and7Combo.getText();
+        chordRef.baseChord3and7 = (selectedText == "(none)") ? "" : selectedText;
+        if (updateCallback) updateCallback();
+    };
+    addAndMakeVisible(baseChord3and7Combo);
+}
+
+void ChordSettingsWindow::ContentComponent::updateTensions()
+{
+    chordRef.tensions.clear();
+    for (const auto& button : tensionButtons) {
+        if (button->getToggleState()) {
+            chordRef.tensions.add(button->getButtonText());
+        }
+    }
+    if (updateCallback) updateCallback();
+}
+
+void ChordSettingsWindow::ContentComponent::paint(juce::Graphics& g)
+{
+    g.fillAll(juce::Colours::lightgrey);
+    
+    g.setColour(juce::Colours::black);
+    g.setFont(14.0f);
+    
+    g.drawText("Prefix:", 10, 10, 80, 25, juce::Justification::centredLeft);
+    g.drawText("Root:", 10, 45, 80, 25, juce::Justification::centredLeft);
+    g.drawText("3&7:", 10, 80, 80, 25, juce::Justification::centredLeft);
+    g.drawText("Tensions:", 10, 115, 80, 25, juce::Justification::centredLeft);
+    g.drawText("Base:", 10, 220, 80, 25, juce::Justification::centredLeft);
+    g.drawText("Base 3&7:", 10, 255, 80, 25, juce::Justification::centredLeft);
+}
+
+void ChordSettingsWindow::ContentComponent::resized()
+{
+    prefixCombo.setBounds(100, 10, 280, 25);
+    rootCombo.setBounds(100, 45, 280, 25);
+    chord3and7Combo.setBounds(100, 80, 280, 25);
+    
+    // Tension buttons layout
+    int tensionY = 115;
+    int tensionX = 100;
+    int buttonWidth = 60;
+    int buttonHeight = 25;
+    int buttonsPerRow = 4;
+    
+    for (int i = 0; i < tensionButtons.size(); ++i) {
+        int row = i / buttonsPerRow;
+        int col = i % buttonsPerRow;
+        tensionButtons[i]->setBounds(tensionX + col * (buttonWidth + 5), 
+                                   tensionY + row * (buttonHeight + 5), 
+                                   buttonWidth, buttonHeight);
+    }
+    
+    baseCombo.setBounds(100, 220, 280, 25);
+    baseChord3and7Combo.setBounds(100, 255, 280, 25);
+    deleteButton.setBounds(150, 300, 100, 30);
+}
+
+//==============================================================================
+// ChordSettingsWindow の実装
+//==============================================================================
+
+ChordSettingsWindow::ChordSettingsWindow(Chord& chord, std::function<void()> onUpdate, std::function<void()> onDelete)
+    : DocumentWindow("Chord Settings", juce::Colours::lightgrey, DocumentWindow::closeButton)
+{
+    auto* content = new ContentComponent(chord, onUpdate, onDelete);
+    setContentOwned(content, true);
+    
+    // ウィンドウサイズを設定（縦幅を小さく）
+    setSize(400, 380);  // 高さを500から420に変更
+    setResizable(false, false);
+    
+    // 画面中央に配置
+    centreWithSize(getWidth(), getHeight());
+    
+    setVisible(true);
+}
+
+ChordSettingsWindow::~ChordSettingsWindow() = default;
+
+void ChordSettingsWindow::closeButtonPressed()
+{
+    setVisible(false);
+}
+
+void ChordSettingsWindow::comboBoxChanged(juce::ComboBox* comboBoxThatHasChanged)
+{
+    // ContentComponentで処理される
+}
+
+void ChordSettingsWindow::buttonClicked(juce::Button* button)
+{
+    // ContentComponentで処理される
+}
+
+//==============================================================================
+// ChordRegistrationComponent の実装
+//==============================================================================
+
+ChordRegistrationComponent::ChordRegistrationComponent(int numBars)
+    : numBars(numBars), pixelsPerTick(0.5f), gridWidth(0), gridHeight(NUM_ROWS * ROW_HEIGHT),
+      isDragging(false), dragStartTick(0), dragCurrentTick(0), dragRow(0),
+      selectedChord(nullptr), currentSettingsWindow(nullptr), scrollOffsetX(0)
+{
+    // 見出し欄の幅をピッチインジケーターと同じ60ピクセルに設定
+    ROW_LABEL_WIDTH = 60;
+    
+    // 初期の小節プロパティを設定
+    barProperties.resize(numBars);
+    for (int i = 0; i < numBars; ++i) {
+        barProperties[i] = BarProperties();
+    }
+    
+    updateGridSize();
+    calculateGridLinePositions();
+    
+    startTimer(50); // 20 FPS for smooth updates
+}
+
+ChordRegistrationComponent::~ChordRegistrationComponent()
+{
+    stopTimer();
+    currentSettingsWindow.reset();
+}
+
+void ChordRegistrationComponent::paint(juce::Graphics& g)
+{
+    // 背景色をSequencerGridと同じ濃いグレーに設定
+    g.fillAll(juce::Colour(
+        static_cast<juce::uint8>(GridVisualConfig::BACKGROUND_COLOR_R),
+        static_cast<juce::uint8>(GridVisualConfig::BACKGROUND_COLOR_G),
+        static_cast<juce::uint8>(GridVisualConfig::BACKGROUND_COLOR_B)
+    ));
+    
+    // 見出し欄の背景を少し明るくして区別
+    g.setColour(juce::Colour(
+        static_cast<juce::uint8>(GridVisualConfig::BACKGROUND_COLOR_R + 10),
+        static_cast<juce::uint8>(GridVisualConfig::BACKGROUND_COLOR_G + 10),
+        static_cast<juce::uint8>(GridVisualConfig::BACKGROUND_COLOR_B + 10)
+    ));
+    g.fillRect(0, 0, ROW_LABEL_WIDTH, getHeight());
+    
+    // 見出し欄の境界線
+    g.setColour(juce::Colours::white.withAlpha(0.3f));
+    g.drawVerticalLine(ROW_LABEL_WIDTH, 0.0f, static_cast<float>(getHeight()));
+    
+    // 見出しテキストを描画
+    g.setColour(juce::Colours::white);
+    g.setFont(14.0f);
+    
+    // "Main" ラベル（1行目）
+    g.drawText("Main", 5, 0, ROW_LABEL_WIDTH - 10, 60, juce::Justification::centredLeft);
+    
+    // "Alt" ラベル（2行目）
+    g.drawText("Alt", 5, 60, ROW_LABEL_WIDTH - 10, 60, juce::Justification::centredLeft);
+    
+    // 行の境界線
+    g.setColour(juce::Colours::white.withAlpha(0.2f));
+    g.drawHorizontalLine(60, static_cast<float>(ROW_LABEL_WIDTH), static_cast<float>(getWidth()));
+    
+    // グリッド線を描画（見出し欄の右側から開始）
+    for (const auto& gridLine : gridLinePositions)
+    {
+        int x = tickToXWithoutScroll(gridLine.tick) + ROW_LABEL_WIDTH - scrollOffsetX;
+        if (x >= ROW_LABEL_WIDTH && x < getWidth())
+        {
+            if (gridLine.type == ChordGridLinePosition::Bar)
+            {
+                g.setColour(juce::Colours::white.withAlpha(static_cast<float>(GridVisualConfig::BAR_LINE_ALPHA)));
+                juce::Path path;
+                path.addLineSegment(juce::Line<float>(x, 0.0f, x, static_cast<float>(getHeight())), 
+                                  GridVisualConfig::BAR_LINE_THICKNESS);
+                g.strokePath(path, juce::PathStrokeType(GridVisualConfig::BAR_LINE_THICKNESS));
+            }
+            else if (gridLine.type == ChordGridLinePosition::Beat)
+            {
+                g.setColour(juce::Colours::white.withAlpha(static_cast<float>(GridVisualConfig::BEAT_LINE_ALPHA)));
+                juce::Path path;
+                path.addLineSegment(juce::Line<float>(x, 0.0f, x, static_cast<float>(getHeight())), 
+                                  GridVisualConfig::BEAT_LINE_THICKNESS);
+                g.strokePath(path, juce::PathStrokeType(GridVisualConfig::BEAT_LINE_THICKNESS));
+            }
+            else // Division
+            {
+                g.setColour(juce::Colours::darkgrey.withAlpha(static_cast<float>(GridVisualConfig::GRID_LINE_ALPHA)));
+                juce::Path path;
+                path.addLineSegment(juce::Line<float>(x, 0.0f, x, static_cast<float>(getHeight())), 
+                                  GridVisualConfig::GRID_LINE_THICKNESS);
+                g.strokePath(path, juce::PathStrokeType(GridVisualConfig::GRID_LINE_THICKNESS));
+            }
+        }
+    }
+    
+    // コードを描画
+    drawChords(g);
+    
+    // ドラッグプレビューを描画
+    if (isDragging)
+    {
+        drawDragPreview(g);
+    }
+}
+
+void ChordRegistrationComponent::resized()
+{
+    updateGridSize();
+    calculateGridLinePositions();
+}
+
+void ChordRegistrationComponent::mouseDown(const juce::MouseEvent& event)
+{
+    // 見出し欄内のクリックは無視
+    if (event.x < ROW_LABEL_WIDTH)
+        return;
+    
+    int tick = xToTick(event.x);
+    int row = yToRow(event.y);
+    
+    // 既存のコードをクリックした場合
+    Chord* clickedChord = findChordAt(tick, row);
+    if (clickedChord != nullptr)
+    {
+        selectedChord = clickedChord;
+        openChordSettingsWindow(*selectedChord);
+        repaint();
+        return;
+    }
+    
+    // 新しいコードの作成を開始
+    isDragging = true;
+    dragStartTick = findLeftGridPosition(tick);  // 最も近い左のグリッド線に吸着
+    dragCurrentTick = dragStartTick;
+    dragRow = row;
+    
+    repaint();
+}
+
+void ChordRegistrationComponent::mouseDrag(const juce::MouseEvent& event)
+{
+    if (!isDragging)
+        return;
+    
+    int tick = xToTick(event.x);
+    
+    // ドラッグ中は現在位置に最も近いグリッド線に吸着
+    if (tick >= dragStartTick)
+    {
+        // 右方向にドラッグしている場合は右のグリッド線に吸着
+        dragCurrentTick = findRightGridPosition(tick);
+    }
+    else
+    {
+        // 左方向にドラッグしている場合は左のグリッド線に吸着
+        dragCurrentTick = findLeftGridPosition(tick);
+    }
+    
+    repaint();
+}
+
+void ChordRegistrationComponent::mouseUp(const juce::MouseEvent& event)
+{
+    if (!isDragging) return;
+    
+    isDragging = false;
+    
+    if (event.x < ROW_LABEL_WIDTH) return;
+    
+    int endTick = xToTick(event.x);
+    
+    // 最小幅チェック
+    int minWidth = 10;  // 最小幅（ピクセル）
+    if (std::abs(tickToXWithoutScroll(dragCurrentTick) - tickToXWithoutScroll(dragStartTick)) < minWidth) {
+        repaint();
+        return;
+    }
+    
+    // グリッド線に吸着してコードを作成
+    createOrUpdateChord(dragStartTick, dragCurrentTick, dragRow);
+}
+
+void ChordRegistrationComponent::timerCallback()
+{
+    // 必要に応じて更新処理
+}
+
+void ChordRegistrationComponent::setNumBars(int newNumBars)
+{
+    if (newNumBars != numBars) {
+        numBars = newNumBars;
+        barProperties.resize(numBars);
+        
+        // 新しい小節には既存の最後の小節のプロパティをコピー
+        if (numBars > 0) {
+            BarProperties lastBarProperty = (barProperties.size() > 1) ? barProperties[barProperties.size() - 2] : BarProperties();
+            for (int i = barProperties.size() - 1; i < numBars; ++i) {
+                if (i >= 0) barProperties[i] = lastBarProperty;
+            }
+        }
+        
+        updateGridSize();
+        calculateGridLinePositions();
+        repaint();
+    }
+}
+
+void ChordRegistrationComponent::setBarProperties(int barIndex, const BarProperties& barProperty)
+{
+    if (barIndex >= 0 && barIndex < barProperties.size()) {
+        barProperties[barIndex] = barProperty;
+        calculateGridLinePositions();
+        repaint();
+    }
+}
+
+BarProperties ChordRegistrationComponent::getBarProperties(int barIndex) const
+{
+    if (barIndex >= 0 && barIndex < barProperties.size()) {
+        return barProperties[barIndex];
+    }
+    return BarProperties();
+}
+
+int ChordRegistrationComponent::tickToX(int tick) const
+{
+    // スクロールオフセットを考慮してX座標を計算
+    return static_cast<int>(tick * pixelsPerTick) - scrollOffsetX;
+}
+
+int ChordRegistrationComponent::tickToXWithoutScroll(int tick) const
+{
+    // スクロールオフセットを考慮しない純粋なX座標計算
+    return static_cast<int>(tick * pixelsPerTick);
+}
+
+int ChordRegistrationComponent::xToTick(int x) const
+{
+    // 見出し欄の幅を除いてからスクロールオフセットを考慮してtickを計算
+    return static_cast<int>((x - ROW_LABEL_WIDTH + scrollOffsetX) / pixelsPerTick + 0.5f);
+}
+
+int ChordRegistrationComponent::yToRow(int y) const
+{
+    return juce::jlimit(0, NUM_ROWS - 1, y / ROW_HEIGHT);
+}
+
+int ChordRegistrationComponent::rowToY(int row) const
+{
+    return row * ROW_HEIGHT;
+}
+
+void ChordRegistrationComponent::setPixelsPerTick(float newValue)
+{
+    pixelsPerTick = newValue;
+    calculateGridLinePositions();
+    repaint();
+}
+
+void ChordRegistrationComponent::syncViewportPosition(int newX, int newY)
+{
+    // スクロールオフセットを更新
+    scrollOffsetX = newX;
+    repaint();
+}
+
+int ChordRegistrationComponent::getTotalTicks() const
+{
+    int totalTicks = 0;
+    for (const auto& barProperty : barProperties) {
+        totalTicks += barProperty.getTotalTicks();
+    }
+    return totalTicks;
+}
+
+void ChordRegistrationComponent::updateGridSize()
+{
+    // スクロールオフセットを考慮しない純粋な幅計算
+    int totalTicks = getTotalTicks();
+    gridWidth = static_cast<int>(totalTicks * pixelsPerTick) + ROW_LABEL_WIDTH;
+    setSize(gridWidth, gridHeight);
+}
+
+void ChordRegistrationComponent::calculateGridLinePositions()
+{
+    gridLinePositions.clear();
+    
+    int currentTick = 0;
+    for (int barIndex = 0; barIndex < numBars; ++barIndex) {
+        const auto& barProperty = barProperties[barIndex];
+        int barTicks = barProperty.getTotalTicks();
+        int ticksPerBeat = barProperty.getTicksPerBeat();
+        float ticksPerSubdivision = barProperty.getTicksPerSubdivision();
+        
+        // 小節線
+        gridLinePositions.emplace_back(currentTick, ChordGridLinePosition::Bar);
+        
+        // 拍線と分割線
+        for (int beat = 0; beat < barProperty.numerator; ++beat) {
+            int beatTick = currentTick + beat * ticksPerBeat;
+            
+            if (beat > 0) {
+                gridLinePositions.emplace_back(beatTick, ChordGridLinePosition::Beat);
+            }
+            
+            // 分割線
+            for (int div = 1; div < barProperty.subdivisions; ++div) {
+                int divTick = beatTick + static_cast<int>(div * ticksPerSubdivision);
+                if (divTick < currentTick + barTicks) {
+                    gridLinePositions.emplace_back(divTick, ChordGridLinePosition::Division);
+                }
+            }
+        }
+        
+        currentTick += barTicks;
+    }
+    
+    // 最後の小節線
+    gridLinePositions.emplace_back(currentTick, ChordGridLinePosition::Bar);
+}
+
+// グリッド線位置を探すメソッドの実装
+int ChordRegistrationComponent::findLeftGridPosition(int tick) const
+{
+    if (gridLinePositions.empty())
+        return 0;
+    
+    // tick位置が最初のグリッド線より前の場合
+    if (tick <= gridLinePositions.front().tick)
+        return gridLinePositions.front().tick;
+    
+    // 二分探索で位置を検索
+    auto it = std::lower_bound(gridLinePositions.begin(), gridLinePositions.end(), tick,
+                              [](const ChordGridLinePosition& pos, int tickValue) {
+                                  return pos.tick < tickValue;
+                              });
+    
+    // 左側のグリッド線を取得
+    if (it != gridLinePositions.begin()) {
+        return (it - 1)->tick;
+    }
+    
+    return gridLinePositions.front().tick;
+}
+
+int ChordRegistrationComponent::findRightGridPosition(int tick) const
+{
+    if (gridLinePositions.empty())
+        return getTotalTicks();
+    
+    // tick位置が最後のグリッド線より後の場合
+    if (tick >= gridLinePositions.back().tick)
+        return getTotalTicks();
+    
+    // 二分探索で位置を検索
+    auto it = std::lower_bound(gridLinePositions.begin(), gridLinePositions.end(), tick,
+                              [](const ChordGridLinePosition& pos, int tickValue) {
+                                  return pos.tick < tickValue;
+                              });
+    
+    // ちょうどtickと一致するグリッド線がある場合
+    if (it != gridLinePositions.end())
+        return it->tick;
+    
+    return gridLinePositions.back().tick;
+}
+
+// 重複するコードを削除するメソッド
+void ChordRegistrationComponent::removeOverlappingChords(int startTick, int endTick, int row)
+{
+    for (size_t i = 0; i < chords.size(); /* インクリメントは中で行う */)
+    {
+        auto& chord = chords[i];
+        if (chord.row == row)
+        {
+            // 完全に包含されるコードを削除
+            if (startTick <= chord.startTick && endTick >= chord.endTick)
+            {
+                chords.erase(chords.begin() + i);
+                continue;
+            }
+            // 新しいコードが既存コードに完全に含まれる場合（真ん中をくり抜き）
+            else if (startTick > chord.startTick && endTick < chord.endTick)
+            {
+                // 元のコードを2つに分割
+                Chord leftChord = chord;
+                leftChord.endTick = startTick;
+                
+                Chord rightChord = chord;
+                rightChord.startTick = endTick;
+                
+                // 元のコードを削除
+                chords.erase(chords.begin() + i);
+                
+                // 分割されたコードを追加
+                chords.emplace_back(leftChord);
+                chords.emplace_back(rightChord);
+                continue;
+            }
+            // 左側の重複
+            else if (startTick <= chord.startTick && endTick >= chord.startTick && endTick < chord.endTick)
+            {
+                chord.startTick = endTick;
+                ++i;
+                continue;
+            }
+            // 右側の重複
+            else if (startTick > chord.startTick && startTick <= chord.endTick && endTick >= chord.endTick)
+            {
+                chord.endTick = startTick;
+                ++i;
+                continue;
+            }
+        }
+        ++i;
+    }
+}
+
+void ChordRegistrationComponent::createOrUpdateChord(int startTick, int endTick, int row)
+{
+    // 既にグリッド線に吸着済みの値をそのまま使用
+    int first = std::min(startTick, endTick);
+    int last = std::max(startTick, endTick);
+    
+    // 範囲チェック
+    if (first < 0) first = 0;
+    int totalTicks = getTotalTicks();
+    if (last >= totalTicks) last = totalTicks;
+    
+    // 重複するコードを削除または分割
+    removeOverlappingChords(first, last, row);
+    
+    // 新しいコードを追加
+    Chord newChord(first, last, row);
+    chords.emplace_back(newChord);
+    
+    repaint();
+}
+
+void ChordRegistrationComponent::selectChord(Chord* chord)
+{
+    selectedChord = chord;
+    
+    if (chord != nullptr) {
+        // 他のコードの選択を解除
+        for (auto& c : chords) {
+            c.isSelected = false;
+        }
+        chord->isSelected = true;
+        
+        // コード設定ウィンドウを開く
+        currentSettingsWindow = std::make_unique<ChordSettingsWindow>(
+            *chord,
+            [this]() {
+                repaint();
+            },
+            [this, chord]() {
+                // コードを削除
+                chords.erase(std::remove_if(chords.begin(), chords.end(),
+                                           [chord](const Chord& c) {
+                                               return &c == chord;
+                                           }), chords.end());
+                currentSettingsWindow.reset();
+                selectedChord = nullptr;
+                repaint();
+            }
+        );
+    }
+    
+    repaint();
+}
+
+void ChordRegistrationComponent::deselectChord()
+{
+    if (selectedChord != nullptr) {
+        selectedChord->isSelected = false;
+        selectedChord = nullptr;
+        currentSettingsWindow.reset();
+        repaint();
+    }
+}
+
+void ChordRegistrationComponent::drawChords(juce::Graphics& g)
+{
+    for (const auto& chord : chords) {
+        drawChord(g, chord);
+    }
+}
+
+void ChordRegistrationComponent::drawChord(juce::Graphics& g, const Chord& chord) const
+{
+    int startX = tickToXWithoutScroll(chord.startTick) + ROW_LABEL_WIDTH - scrollOffsetX;
+    int endX = tickToXWithoutScroll(chord.endTick) + ROW_LABEL_WIDTH - scrollOffsetX;
+    int y = rowToY(chord.row);
+    int width = endX - startX;
+    int height = 60;
+    
+    // コードの背景を描画
+    if (selectedChord == &chord)
+    {
+        g.setColour(juce::Colours::lightblue.withAlpha(0.8f));
+    }
+    else
+    {
+        g.setColour(juce::Colours::lightblue.withAlpha(0.6f));
+    }
+    g.fillRect(startX, y, width, height);
+    
+    // コードの枠線を描画
+    g.setColour(juce::Colours::darkblue);
+    g.drawRect(startX, y, width, height, 2);
+    
+    // コードテキストを描画
+    juce::String chordText = formatChordText(chord);
+    g.setColour(juce::Colours::black);
+    g.setFont(20.0f);  // フォントサイズを12.0fから16.0fに変更
+    g.drawText(chordText, startX + 5, y + 5, width - 10, height - 10, juce::Justification::centredLeft, true);
+}
+
+void ChordRegistrationComponent::drawDragPreview(juce::Graphics& g) const
+{
+    if (!isDragging)
+        return;
+    
+    // グリッド線に吸着した位置でプレビューを描画
+    int startTick = std::min(dragStartTick, dragCurrentTick);
+    int endTick = std::max(dragStartTick, dragCurrentTick);
+    
+    int startX = tickToXWithoutScroll(startTick) + ROW_LABEL_WIDTH - scrollOffsetX;
+    int endX = tickToXWithoutScroll(endTick) + ROW_LABEL_WIDTH - scrollOffsetX;
+    int y = rowToY(dragRow);
+    int width = endX - startX;
+    int height = 60;
+    
+    // プレビューの背景を描画
+    g.setColour(juce::Colours::yellow.withAlpha(0.5f));
+    g.fillRect(startX, y, width, height);
+    
+    // プレビューの枠線を描画
+    g.setColour(juce::Colours::orange);
+    g.drawRect(startX, y, width, height, 2);
+}
+
+juce::String ChordRegistrationComponent::formatChordText(const Chord& chord) const
+{
+    juce::String result;
+    
+    // Prefix
+    if (chord.prefix.isNotEmpty()) {
+        result += "(" + chord.prefix + "): ";
+    }
+    
+    // Root + 3&7
+    result += chord.root;
+    if (chord.chord3and7.isNotEmpty()) {
+        result += " " + chord.chord3and7;
+    }
+    
+    // Tensions
+    if (!chord.tensions.isEmpty()) {
+        result += " (";
+        for (int i = 0; i < chord.tensions.size(); ++i) {
+            if (i > 0) result += ", ";
+            result += chord.tensions[i];
+        }
+        result += ")";
+    }
+    
+    // Base + BaseChord3&7
+    if (chord.base.isNotEmpty() || chord.baseChord3and7.isNotEmpty()) {
+        result += " on " + chord.base;
+        if (chord.baseChord3and7.isNotEmpty()) {
+            result += " " + chord.baseChord3and7;
+        }
+    }
+    
+    return result;
+}
+
+void ChordRegistrationComponent::openChordSettingsWindow(Chord& chord)
+{
+    if (currentSettingsWindow != nullptr) {
+        currentSettingsWindow->setVisible(false);
+        currentSettingsWindow.reset();
+    }
+    
+    auto onUpdate = [this]() {
+        repaint();
+    };
+    
+    auto onDelete = [this, &chord]() {
+        // コードを削除
+        chords.erase(std::remove_if(chords.begin(), chords.end(),
+                                   [&chord](const Chord& c) {
+                                       return &c == &chord;
+                                   }), chords.end());
+        
+        if (currentSettingsWindow != nullptr) {
+            currentSettingsWindow->setVisible(false);
+            currentSettingsWindow.reset();
+        }
+        
+        repaint();
+    };
+    
+    currentSettingsWindow = std::make_unique<ChordSettingsWindow>(chord, onUpdate, onDelete);
+}
+
+Chord* ChordRegistrationComponent::findChordAt(int tick, int row)
+{
+    for (auto& chord : chords) {
+        if (chord.row == row && tick >= chord.startTick && tick <= chord.endTick) {
+            return &chord;
+        }
+    }
+    return nullptr;
+} 

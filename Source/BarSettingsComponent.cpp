@@ -561,6 +561,12 @@ void BarSettingsComponent::BarSettingsCanvas::BarSettingsPanel::comboBoxChanged(
         BarProperties barProperty = getBarProperties();
         grid->setBarProperties(barIndex, barProperty);
         
+        // MainComponentに変更を通知
+        if (mainComponent != nullptr)
+        {
+            mainComponent->onBarSettingsChanged(barIndex);
+        }
+        
         // ループマーカーの状態を更新する必要がある場合
         updateLoopCountVisibility();
         
@@ -578,6 +584,12 @@ void BarSettingsComponent::BarSettingsCanvas::BarSettingsPanel::comboBoxChanged(
         // Doの関係性が変更された場合
         int relationId = doRelationCombo.getSelectedId();
         grid->setDoRelationId(barIndex, relationId);
+        
+        // MainComponentに変更を通知
+        if (mainComponent != nullptr)
+        {
+            mainComponent->onBarSettingsChanged(barIndex);
+        }
         
         // 実際のbasePitchを更新表示
         updateActualBasePitch();
@@ -631,6 +643,12 @@ void BarSettingsComponent::BarSettingsCanvas::BarSettingsPanel::applySettingsToA
         {
             parentCanvas->panels[i]->updateSettings();
         }
+    }
+    
+    // MainComponentに全小節変更を通知
+    if (mainComponent != nullptr)
+    {
+        mainComponent->onAllBarsSettingsChanged(barIndex + 1);
     }
     
     // 変更通知（キャンバスの再描画など）

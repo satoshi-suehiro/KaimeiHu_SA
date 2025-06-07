@@ -22,8 +22,11 @@ target_sources(KaimeiHu
         Source/GridVisualConfig.h
         Source/BarProperties.h
         Source/KeyConfig.h
+        Source/KaimeiUtils.h
         Source/BarSettingsComponent.h
         Source/BarSettingsComponent.cpp
+        Source/ChordRegistrationComponent.h
+        Source/ChordRegistrationComponent.cpp
         Source/PitchUtils.h
         Source/PitchIndicator.h
         Source/ChannelProperties.h

@@ -7,6 +7,7 @@
 #include "BarSettingsComponent.h"
 #include "PitchIndicator.h"
 #include "ChannelSettingsComponent.h"
+#include "ChordRegistrationComponent.h"
 
 class SequencerGrid;  // 前方宣言を追加
 
@@ -50,6 +51,12 @@ public:
     // ロック状態の取得
     bool isLocked() const { return isEditingLocked; }
 
+    // BarSettings変更時の通知
+    void onBarSettingsChanged(int barIndex);
+    
+    // 全小節変更時の通知
+    void onAllBarsSettingsChanged(int fromBarIndex);
+
 private:
     void updateMidiOutput();
     void updateBarSettings();
@@ -58,6 +65,7 @@ private:
 
     std::unique_ptr<SequencerGrid> sequencerGrid;
     std::unique_ptr<BarSettingsComponent> barSettings;
+    std::unique_ptr<ChordRegistrationComponent> chordRegistration;
     std::unique_ptr<PitchIndicator> pitchIndicator;
     
     juce::Slider tempoSlider;

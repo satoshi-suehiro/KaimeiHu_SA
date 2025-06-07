@@ -17,6 +17,12 @@ MainComponent::MainComponent()
     barSettings = std::make_unique<BarSettingsComponent>(sequencerGrid.get(), this);
     addAndMakeVisible(barSettings.get());
     
+    // コード登録コンポーネントを初期化
+    chordRegistration = std::make_unique<ChordRegistrationComponent>(4);
+    addAndMakeVisible(chordRegistration.get());
+    chordRegistration->setMainComponent(this);
+    chordRegistration->setSequencerGrid(sequencerGrid.get());
+    
     // SequencerGridにBarSettingsComponentへの参照を設定
     sequencerGrid->setBarSettingsComponent(barSettings.get());
 
@@ -185,11 +191,13 @@ MainComponent::MainComponent()
         
         // 小節数を変更
         sequencerGrid->setNumBars(newNumBars);
+        chordRegistration->setNumBars(newNumBars);
         
         // 増加した小節に最後の小節と同じ設定を適用
         if (newNumBars > oldNumBars) {
             for (int i = oldNumBars; i < newNumBars; ++i) {
                 sequencerGrid->setBarProperties(i, lastBarSettings);
+                chordRegistration->setBarProperties(i, lastBarSettings);
             }
         }
         
@@ -317,7 +325,11 @@ MainComponent::MainComponent()
     {
         BarProperties defaultBarProperties(TimeSignatureDenominator::QUARTER_NOTE, 4, 4);
         sequencerGrid->setBarProperties(i, defaultBarProperties);
+        chordRegistration->setBarProperties(i, defaultBarProperties);
     }
+    
+    // コード登録UIの初期ズーム設定
+    chordRegistration->setPixelsPerTick(sequencerGrid->getPixelsPerTick());
 
     // 100msごとにUIを更新（ループマーカーの状態を反映する）
     startTimer(100);
@@ -384,6 +396,9 @@ void MainComponent::timerCallback()
         // 小節設定コンポーネントのスクロール位置を同期
         barSettings->syncViewportPosition(pos.getX(), 0);
         
+        // コード登録コンポーネントのスクロール位置を同期
+        chordRegistration->syncViewportPosition(pos.getX(), 0);
+        
         // シーケンサーグリッドのサイズが変わった場合、小節設定コンポーネントも更新
         static juce::Rectangle<int> lastGridSize;
         juce::Rectangle<int> currentGridSize(viewedComponent->getWidth(), viewedComponent->getHeight());
@@ -411,6 +426,30 @@ void MainComponent::updateZoom()
     // スライダーの値からpixelsPerTickを設定
     float newZoom = static_cast<float>(zoomSlider.getValue());
     sequencerGrid->setPixelsPerTick(newZoom);
+    chordRegistration->setPixelsPerTick(newZoom);
+}
+
+void MainComponent::onBarSettingsChanged(int barIndex)
+{
+    // SequencerGridから変更されたBarPropertiesを取得してChordRegistrationComponentに同期
+    BarProperties barProperty = sequencerGrid->getBarProperties(barIndex);
+    chordRegistration->setBarProperties(barIndex, barProperty);
+    
+    // ChordRegistrationComponentのグリッド線を再計算
+    chordRegistration->repaint();
+}
+
+void MainComponent::onAllBarsSettingsChanged(int fromBarIndex)
+{
+    // 指定された小節以降のすべての小節を同期
+    for (int i = fromBarIndex; i < sequencerGrid->getNumBars(); ++i)
+    {
+        BarProperties barProperty = sequencerGrid->getBarProperties(i);
+        chordRegistration->setBarProperties(i, barProperty);
+    }
+    
+    // ChordRegistrationComponentのグリッド線を再計算
+    chordRegistration->repaint();
 }
 
 void MainComponent::updateMidiOutput()
@@ -486,6 +525,10 @@ void MainComponent::resized()
     // 小節設定コンポーネントとシーケンサーグリッドを配置
     auto barSettingsHeight = 240;
     barSettings->setBounds(area.removeFromTop(barSettingsHeight));
+    
+    // コード登録コンポーネントを小節設定とシーケンサーグリッドの間に配置
+    auto chordRegistrationHeight = 120; // 2行 × 60ピクセル
+    chordRegistration->setBounds(area.removeFromTop(chordRegistrationHeight)); // オフセットを削除
     
     // ピッチインジケーターの幅を設定
     int pitchIndicatorWidth = 60;
