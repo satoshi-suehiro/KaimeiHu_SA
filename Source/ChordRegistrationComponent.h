@@ -192,7 +192,7 @@ private:
     int numBars;
     int gridWidth;
     int gridHeight;
-    static constexpr int ROW_HEIGHT = 60;
+    static constexpr int ROW_HEIGHT = 50;
     int ROW_LABEL_WIDTH;  // 見出し欄の幅（変更可能）
     static constexpr int NUM_ROWS = 2;
     

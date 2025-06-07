@@ -527,7 +527,7 @@ void MainComponent::resized()
     barSettings->setBounds(area.removeFromTop(barSettingsHeight));
     
     // コード登録コンポーネントを小節設定とシーケンサーグリッドの間に配置
-    auto chordRegistrationHeight = 120; // 2行 × 60ピクセル
+    auto chordRegistrationHeight = 100; // 2行 × 50ピクセル
     chordRegistration->setBounds(area.removeFromTop(chordRegistrationHeight)); // オフセットを削除
     
     // ピッチインジケーターの幅を設定

@@ -319,14 +319,14 @@ void ChordRegistrationComponent::paint(juce::Graphics& g)
     g.setFont(14.0f);
     
     // "Main" ラベル（1行目）
-    g.drawText("Main", 5, 0, ROW_LABEL_WIDTH - 10, 60, juce::Justification::centredLeft);
+    g.drawText("Main", 5, 0, ROW_LABEL_WIDTH - 10, ROW_HEIGHT, juce::Justification::centredLeft);
     
     // "Alt" ラベル（2行目）
-    g.drawText("Alt", 5, 60, ROW_LABEL_WIDTH - 10, 60, juce::Justification::centredLeft);
+    g.drawText("Alt", 5, ROW_HEIGHT, ROW_LABEL_WIDTH - 10, ROW_HEIGHT, juce::Justification::centredLeft);
     
     // 行の境界線
     g.setColour(juce::Colours::white.withAlpha(0.2f));
-    g.drawHorizontalLine(60, static_cast<float>(ROW_LABEL_WIDTH), static_cast<float>(getWidth()));
+    g.drawHorizontalLine(ROW_HEIGHT, static_cast<float>(ROW_LABEL_WIDTH), static_cast<float>(getWidth()));
     
     // グリッド線を描画（見出し欄の右側から開始）
     for (const auto& gridLine : gridLinePositions)
@@ -768,7 +768,7 @@ void ChordRegistrationComponent::drawChord(juce::Graphics& g, const Chord& chord
     int endX = tickToXWithoutScroll(chord.endTick) + ROW_LABEL_WIDTH - scrollOffsetX;
     int y = rowToY(chord.row);
     int width = endX - startX;
-    int height = 60;
+    int height = 50;
     
     // 行ごとの基本色を設定（Main=水色、Alt=黄緑）
     juce::Colour baseColor = (chord.row == 0) ? 
@@ -777,8 +777,8 @@ void ChordRegistrationComponent::drawChord(juce::Graphics& g, const Chord& chord
     
     // 選択状態で明度を調整
     juce::Colour backgroundColor = chord.isSelected ? 
-        baseColor.withAlpha(0.9f).brighter(0.2f) : 
-        baseColor.withAlpha(0.8f);
+        baseColor.withAlpha(0.95f).brighter(0.4f) : 
+        baseColor.withAlpha(0.9f).brighter(0.2f);
     
     g.setColour(backgroundColor);
     g.fillRect(startX, y, width, height);
@@ -809,7 +809,7 @@ void ChordRegistrationComponent::drawDragPreview(juce::Graphics& g) const
     int endX = tickToXWithoutScroll(endTick) + ROW_LABEL_WIDTH - scrollOffsetX;
     int y = rowToY(dragRow);
     int width = endX - startX;
-    int height = 60;
+    int height = 50;
     
     // プレビューの色を行に応じて設定（コードの色とほぼ同じ）
     juce::Colour previewColor = (dragRow == 0) ? 
