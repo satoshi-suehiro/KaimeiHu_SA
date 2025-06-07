@@ -8,11 +8,31 @@
 //==============================================================================
 
 ChordSettingsWindow::ContentComponent::ContentComponent(Chord& chord, std::function<void()> onUpdate, std::function<void()> onDelete)
-    : chordRef(chord), updateCallback(onUpdate), deleteCallback(onDelete), deleteButton("Delete")
+    : chordRef(chord), updateCallback(onUpdate), deleteCallback(onDelete), applyButton("Apply"), deleteButton("Delete")
 {
     setupComboBoxes();
     
+    // Apply button setup
+    applyButton.setButtonText("Apply");
+    applyButton.setColour(juce::TextButton::buttonColourId, juce::Colours::green);
+    applyButton.setColour(juce::TextButton::textColourOffId, juce::Colours::white);
+    applyButton.onClick = [this]() {
+        // バツ印を押したときと同等の処理（選択状態をクリアしてウィンドウを閉じる）
+        if (chordRef.isSelected) {
+            chordRef.isSelected = false;
+            if (updateCallback) {
+                updateCallback();
+            }
+        }
+        // 親ウィンドウを閉じる
+        if (auto* parentWindow = findParentComponentOfClass<ChordSettingsWindow>()) {
+            parentWindow->setVisible(false);
+        }
+    };
+    addAndMakeVisible(applyButton);
+    
     // Delete button setup
+    deleteButton.setButtonText("Delete");
     deleteButton.setColour(juce::TextButton::buttonColourId, juce::Colours::red);
     deleteButton.setColour(juce::TextButton::textColourOffId, juce::Colours::white);
     deleteButton.onClick = [this]() {
@@ -157,26 +177,27 @@ void ChordSettingsWindow::ContentComponent::paint(juce::Graphics& g)
     g.setColour(juce::Colours::black);
     g.setFont(14.0f);
     
-    g.drawText("Prefix:", 10, 10, 80, 25, juce::Justification::centredLeft);
-    g.drawText("Root:", 10, 45, 80, 25, juce::Justification::centredLeft);
-    g.drawText("3&7:", 10, 80, 80, 25, juce::Justification::centredLeft);
-    g.drawText("Tensions:", 10, 115, 80, 25, juce::Justification::centredLeft);
+    g.drawText("Prefix:", 10, 20, 80, 25, juce::Justification::centredLeft);
+    g.drawText("Root:", 10, 60, 80, 25, juce::Justification::centredLeft);
+    g.drawText("3&7:", 10, 100, 80, 25, juce::Justification::centredLeft);
+    g.drawText("Tensions:", 10, 140, 80, 25, juce::Justification::centredLeft);
     g.drawText("Base:", 10, 220, 80, 25, juce::Justification::centredLeft);
-    g.drawText("Base 3&7:", 10, 255, 80, 25, juce::Justification::centredLeft);
+    g.drawText("Base 3&7:", 10, 260, 80, 25, juce::Justification::centredLeft);
 }
 
 void ChordSettingsWindow::ContentComponent::resized()
 {
-    prefixCombo.setBounds(100, 10, 280, 25);
-    rootCombo.setBounds(100, 45, 280, 25);
-    chord3and7Combo.setBounds(100, 80, 280, 25);
+    prefixCombo.setBounds(100, 20, 280, 25);
+    rootCombo.setBounds(100, 60, 280, 25);
+    chord3and7Combo.setBounds(100, 100, 280, 25);
     
-    // Tension buttons layout
-    int tensionY = 115;
+    // Tension buttons layout (縦幅を調整)
+    int tensionY = 140;
     int tensionX = 100;
     int buttonWidth = 60;
     int buttonHeight = 25;
     int buttonsPerRow = 4;
+    int tensionHeight = 50;  // 縦幅を小さく調整
     
     for (int i = 0; i < tensionButtons.size(); ++i) {
         int row = i / buttonsPerRow;
@@ -187,8 +208,11 @@ void ChordSettingsWindow::ContentComponent::resized()
     }
     
     baseCombo.setBounds(100, 220, 280, 25);
-    baseChord3and7Combo.setBounds(100, 255, 280, 25);
-    deleteButton.setBounds(150, 300, 100, 30);
+    baseChord3and7Combo.setBounds(100, 260, 280, 25);
+    
+    // ボタンを横並びに配置（Applyが左、Deleteが右）
+    applyButton.setBounds(100, 310, 90, 30);
+    deleteButton.setBounds(200, 310, 90, 30);
 }
 
 //==============================================================================
@@ -198,23 +222,34 @@ void ChordSettingsWindow::ContentComponent::resized()
 ChordSettingsWindow::ChordSettingsWindow(Chord& chord, std::function<void()> onUpdate, std::function<void()> onDelete)
     : DocumentWindow("Chord Settings", juce::Colours::lightgrey, DocumentWindow::closeButton)
 {
-    auto* content = new ContentComponent(chord, onUpdate, onDelete);
-    setContentOwned(content, true);
+    content = std::make_unique<ContentComponent>(chord, onUpdate, onDelete);
+    setContentOwned(content.get(), false);  // falseにしてContentComponentの所有権を保持
     
-    // ウィンドウサイズを設定（縦幅を小さく）
-    setSize(400, 380);  // 高さを500から420に変更
+    // ウィンドウサイズを設定（縦幅を調整）
+    setSize(400, 390);  // 高さを350から380に変更
     setResizable(false, false);
     
     // 画面中央に配置
     centreWithSize(getWidth(), getHeight());
-    
     setVisible(true);
 }
 
-ChordSettingsWindow::~ChordSettingsWindow() = default;
+ChordSettingsWindow::~ChordSettingsWindow()
+{
+    if (content && content->chordRef.isSelected) {
+        content->chordRef.isSelected = false;
+    }
+}
 
 void ChordSettingsWindow::closeButtonPressed()
 {
+    // ウィンドウを閉じる前に選択状態をクリア
+    if (content && content->chordRef.isSelected) {
+        content->chordRef.isSelected = false;
+        if (content->updateCallback) {
+            content->updateCallback();
+        }
+    }
     setVisible(false);
 }
 
@@ -260,18 +295,18 @@ ChordRegistrationComponent::~ChordRegistrationComponent()
 
 void ChordRegistrationComponent::paint(juce::Graphics& g)
 {
-    // 背景色をSequencerGridと同じ濃いグレーに設定
+    // 背景色を少し薄くする
     g.fillAll(juce::Colour(
-        static_cast<juce::uint8>(GridVisualConfig::BACKGROUND_COLOR_R),
-        static_cast<juce::uint8>(GridVisualConfig::BACKGROUND_COLOR_G),
-        static_cast<juce::uint8>(GridVisualConfig::BACKGROUND_COLOR_B)
+        static_cast<juce::uint8>(GridVisualConfig::BACKGROUND_COLOR_R + 5),
+        static_cast<juce::uint8>(GridVisualConfig::BACKGROUND_COLOR_G + 5),
+        static_cast<juce::uint8>(GridVisualConfig::BACKGROUND_COLOR_B + 5)
     ));
     
     // 見出し欄の背景を少し明るくして区別
     g.setColour(juce::Colour(
-        static_cast<juce::uint8>(GridVisualConfig::BACKGROUND_COLOR_R + 10),
-        static_cast<juce::uint8>(GridVisualConfig::BACKGROUND_COLOR_G + 10),
-        static_cast<juce::uint8>(GridVisualConfig::BACKGROUND_COLOR_B + 10)
+        static_cast<juce::uint8>(GridVisualConfig::BACKGROUND_COLOR_R + 15),
+        static_cast<juce::uint8>(GridVisualConfig::BACKGROUND_COLOR_G + 15),
+        static_cast<juce::uint8>(GridVisualConfig::BACKGROUND_COLOR_B + 15)
     ));
     g.fillRect(0, 0, ROW_LABEL_WIDTH, getHeight());
     
@@ -355,9 +390,7 @@ void ChordRegistrationComponent::mouseDown(const juce::MouseEvent& event)
     Chord* clickedChord = findChordAt(tick, row);
     if (clickedChord != nullptr)
     {
-        selectedChord = clickedChord;
-        openChordSettingsWindow(*selectedChord);
-        repaint();
+        selectChord(clickedChord);
         return;
     }
     
@@ -672,6 +705,12 @@ void ChordRegistrationComponent::createOrUpdateChord(int startTick, int endTick,
 
 void ChordRegistrationComponent::selectChord(Chord* chord)
 {
+    // 既存のウィンドウを閉じる
+    if (currentSettingsWindow != nullptr) {
+        currentSettingsWindow->setVisible(false);
+        currentSettingsWindow.reset();
+    }
+    
     selectedChord = chord;
     
     if (chord != nullptr) {
@@ -693,7 +732,10 @@ void ChordRegistrationComponent::selectChord(Chord* chord)
                                            [chord](const Chord& c) {
                                                return &c == chord;
                                            }), chords.end());
-                currentSettingsWindow.reset();
+                if (currentSettingsWindow != nullptr) {
+                    currentSettingsWindow->setVisible(false);
+                    currentSettingsWindow.reset();
+                }
                 selectedChord = nullptr;
                 repaint();
             }
@@ -728,20 +770,24 @@ void ChordRegistrationComponent::drawChord(juce::Graphics& g, const Chord& chord
     int width = endX - startX;
     int height = 60;
     
-    // コードの背景を描画
-    if (selectedChord == &chord)
-    {
-        g.setColour(juce::Colours::lightblue.withAlpha(0.8f));
-    }
-    else
-    {
-        g.setColour(juce::Colours::lightblue.withAlpha(0.6f));
-    }
+    // 行ごとの基本色を設定（Main=水色、Alt=黄緑）
+    juce::Colour baseColor = (chord.row == 0) ? 
+        juce::Colours::lightblue : 
+        juce::Colours::lightgreen;
+    
+    // 選択状態で明度を調整
+    juce::Colour backgroundColor = chord.isSelected ? 
+        baseColor.withAlpha(0.9f).brighter(0.2f) : 
+        baseColor.withAlpha(0.8f);
+    
+    g.setColour(backgroundColor);
     g.fillRect(startX, y, width, height);
     
-    // コードの枠線を描画
-    g.setColour(juce::Colours::darkblue);
-    g.drawRect(startX, y, width, height, 2);
+    // 枠線は選択状態のときのみ描画
+    if (chord.isSelected) {
+        g.setColour(juce::Colours::darkblue);
+        g.drawRect(startX, y, width, height, 2);
+    }
     
     // コードテキストを描画
     juce::String chordText = formatChordText(chord);
@@ -765,8 +811,13 @@ void ChordRegistrationComponent::drawDragPreview(juce::Graphics& g) const
     int width = endX - startX;
     int height = 60;
     
+    // プレビューの色を行に応じて設定（コードの色とほぼ同じ）
+    juce::Colour previewColor = (dragRow == 0) ? 
+        juce::Colours::lightblue.withAlpha(0.6f) : 
+        juce::Colours::lightgreen.withAlpha(0.6f);
+    
     // プレビューの背景を描画
-    g.setColour(juce::Colours::yellow.withAlpha(0.5f));
+    g.setColour(previewColor);
     g.fillRect(startX, y, width, height);
     
     // プレビューの枠線を描画
@@ -801,7 +852,7 @@ juce::String ChordRegistrationComponent::formatChordText(const Chord& chord) con
     
     // Base + BaseChord3&7
     if (chord.base.isNotEmpty() || chord.baseChord3and7.isNotEmpty()) {
-        result += " on " + chord.base;
+        result += " / " + chord.base;
         if (chord.baseChord3and7.isNotEmpty()) {
             result += " " + chord.baseChord3and7;
         }
@@ -832,7 +883,7 @@ void ChordRegistrationComponent::openChordSettingsWindow(Chord& chord)
             currentSettingsWindow->setVisible(false);
             currentSettingsWindow.reset();
         }
-        
+        selectedChord = nullptr;
         repaint();
     };
     

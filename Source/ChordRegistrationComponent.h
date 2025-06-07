@@ -103,11 +103,14 @@ private:
         // Tensions用のチェックボックス
         std::vector<std::unique_ptr<juce::ToggleButton>> tensionButtons;
         
+        juce::TextButton applyButton;
         juce::TextButton deleteButton;
         
-    private:
+        // ChordSettingsWindowからアクセスするためpublicに移動
         Chord& chordRef;
         std::function<void()> updateCallback;
+        
+    private:
         std::function<void()> deleteCallback;
         
         void setupComboBoxes();
