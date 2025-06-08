@@ -1057,10 +1057,42 @@ bool ChordRegistrationComponent::isPointOnChordEdge(int x, int y, Chord& chord, 
     int startX = tickToXWithoutScroll(chord.startTick) + ROW_LABEL_WIDTH - scrollOffsetX;
     int endX = tickToXWithoutScroll(chord.endTick) + ROW_LABEL_WIDTH - scrollOffsetX;
     
-    // グリッド1マス分の幅を計算
-    int gridCellWidth = static_cast<int>(pixelsPerTick * (getTotalTicks() / (numBars * 16))); // 16分音符1つ分
-    if (gridCellWidth < 10) gridCellWidth = 10; // 最小幅を保証
+    // 実際のグリッド1マス分の幅を計算（グリッド線間隔に基づく）
+    int gridCellWidth = 10; // デフォルト最小幅
+    if (!gridLinePositions.empty() && gridLinePositions.size() > 1)
+    {
+        // 隣接するグリッド線の間隔を取得
+        for (size_t i = 1; i < gridLinePositions.size(); ++i)
+        {
+            int interval = gridLinePositions[i].tick - gridLinePositions[i-1].tick;
+            if (interval > 0)
+            {
+                // tick間隔をピクセル幅に変換
+                gridCellWidth = static_cast<int>(pixelsPerTick * interval);
+                if (gridCellWidth < 10) gridCellWidth = 10; // 最小幅を保証
+                break;
+            }
+        }
+    }
     
+    // コードの幅を計算
+    int chordWidth = endX - startX;
+    
+    // 1マスのコード（または非常に小さいコード）の場合は、マウス位置で判定
+    if (chordWidth <= gridCellWidth * 1.5) // 1.5マス以下の場合
+    {
+        // コード全体の範囲内にマウスがあるかチェック
+        if (x >= startX && x <= endX)
+        {
+            // マウスがコードの左半分にある場合は開始端、右半分にある場合は終了端
+            int centerX = (startX + endX) / 2;
+            isStartEdge = (x <= centerX);
+            return true;
+        }
+        return false;
+    }
+    
+    // 通常のコード（1.5マスより大きい）の場合は、端の領域で判定
     // 開始位置の端（左端）
     if (x >= startX && x <= startX + gridCellWidth)
     {
