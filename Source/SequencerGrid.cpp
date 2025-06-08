@@ -1727,7 +1727,8 @@ void SequencerGrid::GridContent::paint(juce::Graphics& g)
                 // フォントサイズが最小値より小さい場合は描画しない
                 if (fontSize >= minFontSize)
                 {
-                    g.setFont(fontSize);
+                    // イタリック体のフォントを設定
+                    g.setFont(juce::Font(fontSize, juce::Font::italic));
                     
                     // ノートの範囲内に階名を描画（ノートからはみ出さない）
                     g.drawText(kaimei, noteRect, juce::Justification::centred, true);

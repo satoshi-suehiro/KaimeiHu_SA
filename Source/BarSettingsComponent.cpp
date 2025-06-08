@@ -467,7 +467,7 @@ void BarSettingsComponent::BarSettingsCanvas::BarSettingsPanel::updateActualBase
     }
 
     // 基本のピッチ名を表示
-    displayText += "Do = " + juce::String(noteNames[basePitch]);
+    displayText += "Do: " + juce::String(noteNames[basePitch]);
     
     actualPitchLabel.setText(displayText, juce::dontSendNotification);
 }

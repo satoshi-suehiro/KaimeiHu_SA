@@ -42,7 +42,16 @@ ChordSettingsWindow::ContentComponent::ContentComponent(Chord& chord, std::funct
     addAndMakeVisible(deleteButton);
     
     // Tension buttons setup
-    juce::StringArray tensionOptions = {"b9", "9", "#9", "11", "#11", "b5", "b13", "13"};
+    juce::StringArray tensionOptions = {
+        "-9",
+        "9",
+        "+9",
+        "11",
+        "+11",
+        "-5",
+        "-13",
+        "13"
+    };
     for (const auto& tension : tensionOptions) {
         auto button = std::make_unique<juce::ToggleButton>(tension);
         button->setToggleState(chordRef.tensions.contains(tension), juce::dontSendNotification);
@@ -61,7 +70,22 @@ void ChordSettingsWindow::ContentComponent::setupComboBoxes()
 {
     // Prefix ComboBox
     prefixCombo.addItem("(none)", 1);  // 空文字列の代わりに "(none)" を表示
-    juce::StringArray prefixOptions = {"+#1", "+#2", "+#3", "+#4", "+#5", "+#6", "+#7", "+b7", "+b6", "+b5", "+b4", "+b3", "+b2", "+b1"};
+    juce::StringArray prefixOptions = {
+        juce::String(juce::CharPointer_UTF8("+♯1")),
+        juce::String(juce::CharPointer_UTF8("+♯2")),
+        juce::String(juce::CharPointer_UTF8("+♯3")),
+        juce::String(juce::CharPointer_UTF8("+♯4")),
+        juce::String(juce::CharPointer_UTF8("+♯5")),
+        juce::String(juce::CharPointer_UTF8("+♯6")),
+        juce::String(juce::CharPointer_UTF8("+♯7")),
+        juce::String(juce::CharPointer_UTF8("+♭7")),
+        juce::String(juce::CharPointer_UTF8("+♭6")),
+        juce::String(juce::CharPointer_UTF8("+♭5")),
+        juce::String(juce::CharPointer_UTF8("+♭4")),
+        juce::String(juce::CharPointer_UTF8("+♭3")),
+        juce::String(juce::CharPointer_UTF8("+♭2")),
+        juce::String(juce::CharPointer_UTF8("+♭1")),
+    };
     for (int i = 0; i < prefixOptions.size(); ++i) {
         prefixCombo.addItem(prefixOptions[i], i + 2);
     }
@@ -82,7 +106,26 @@ void ChordSettingsWindow::ContentComponent::setupComboBoxes()
     addAndMakeVisible(prefixCombo);
     
     // Root ComboBox
-    juce::StringArray rootOptions = {"?", "Do", "Di", "Ra", "Re", "Ri", "Ma", "Mi", "Fa", "Fi", "Sa", "So", "Si", "Lo", "La", "Li", "Ta", "Ti"};
+    juce::StringArray rootOptions = {
+        juce::String(juce::CharPointer_UTF8("?")),
+        juce::String(juce::CharPointer_UTF8("𝑫𝒐")),
+        juce::String(juce::CharPointer_UTF8("𝑫𝒊")),
+        juce::String(juce::CharPointer_UTF8("𝑹𝒂")),
+        juce::String(juce::CharPointer_UTF8("𝑹𝒆")),
+        juce::String(juce::CharPointer_UTF8("𝑹𝒊")),
+        juce::String(juce::CharPointer_UTF8("𝑴𝒂")),
+        juce::String(juce::CharPointer_UTF8("𝑴𝒊")),
+        juce::String(juce::CharPointer_UTF8("𝑭𝒂")),
+        juce::String(juce::CharPointer_UTF8("𝑭𝒊")),
+        juce::String(juce::CharPointer_UTF8("𝑺𝒂")),
+        juce::String(juce::CharPointer_UTF8("𝑺𝒐")),
+        juce::String(juce::CharPointer_UTF8("𝑺𝒊")),
+        juce::String(juce::CharPointer_UTF8("𝑳𝒐")),
+        juce::String(juce::CharPointer_UTF8("𝑳𝒂")),
+        juce::String(juce::CharPointer_UTF8("𝑳𝒊")),
+        juce::String(juce::CharPointer_UTF8("𝑻𝒂")),
+        juce::String(juce::CharPointer_UTF8("𝑻𝒊"))
+    };
     for (int i = 0; i < rootOptions.size(); ++i) {
         rootCombo.addItem(rootOptions[i], i + 1);
     }
@@ -93,9 +136,22 @@ void ChordSettingsWindow::ContentComponent::setupComboBoxes()
     };
     addAndMakeVisible(rootCombo);
     
-    // 3&7 ComboBox
+    // Chord3&7 ComboBox
     chord3and7Combo.addItem("(none)", 1);  // 空文字列の代わりに "(none)" を表示
-    juce::StringArray chord3and7Options = {"?", "maj", "m", "maj7", "7", "m7", "m maj7", "m7(b5)", "dim", "dim7", "sus4", "sus2"};
+    juce::StringArray chord3and7Options = {
+        juce::String(juce::CharPointer_UTF8("?")),
+        juce::String(juce::CharPointer_UTF8("Δ")),
+        juce::String(juce::CharPointer_UTF8("-")),
+        juce::String(juce::CharPointer_UTF8("Δ7")),
+        juce::String(juce::CharPointer_UTF8("7")),
+        juce::String(juce::CharPointer_UTF8("-7")),
+        juce::String(juce::CharPointer_UTF8("-Δ7")),
+        juce::String(juce::CharPointer_UTF8("ø")),
+        juce::String(juce::CharPointer_UTF8("°")),
+        juce::String(juce::CharPointer_UTF8("°7")),
+        juce::String(juce::CharPointer_UTF8("𝑠𝑢𝑠4")),
+        juce::String(juce::CharPointer_UTF8("𝑠𝑢𝑠2"))
+    };
     for (int i = 0; i < chord3and7Options.size(); ++i) {
         chord3and7Combo.addItem(chord3and7Options[i], i + 2);
     }
@@ -117,7 +173,25 @@ void ChordSettingsWindow::ContentComponent::setupComboBoxes()
     
     // Base ComboBox
     baseCombo.addItem("(none)", 1);  // 空文字列の代わりに "(none)" を表示
-    juce::StringArray baseOptions = {"Do", "Di", "Ra", "Re", "Ri", "Ma", "Mi", "Fa", "Fi", "Sa", "So", "Si", "Lo", "La", "Li", "Ta", "Ti"};
+    juce::StringArray baseOptions = {
+        juce::String(juce::CharPointer_UTF8("𝑫𝒐")),
+        juce::String(juce::CharPointer_UTF8("𝑫𝒊")),
+        juce::String(juce::CharPointer_UTF8("𝑹𝒂")),
+        juce::String(juce::CharPointer_UTF8("𝑹𝒆")),
+        juce::String(juce::CharPointer_UTF8("𝑹𝒊")),
+        juce::String(juce::CharPointer_UTF8("𝑴𝒂")),
+        juce::String(juce::CharPointer_UTF8("𝑴𝒊")),
+        juce::String(juce::CharPointer_UTF8("𝑭𝒂")),
+        juce::String(juce::CharPointer_UTF8("𝑭𝒊")),
+        juce::String(juce::CharPointer_UTF8("𝑺𝒂")),
+        juce::String(juce::CharPointer_UTF8("𝑺𝒐")),
+        juce::String(juce::CharPointer_UTF8("𝑺𝒊")),
+        juce::String(juce::CharPointer_UTF8("𝑳𝒐")),
+        juce::String(juce::CharPointer_UTF8("𝑳𝒂")),
+        juce::String(juce::CharPointer_UTF8("𝑳𝒊")),
+        juce::String(juce::CharPointer_UTF8("𝑻𝒂")),
+        juce::String(juce::CharPointer_UTF8("𝑻𝒊"))
+    };
     for (int i = 0; i < baseOptions.size(); ++i) {
         baseCombo.addItem(baseOptions[i], i + 2);
     }
@@ -139,7 +213,20 @@ void ChordSettingsWindow::ContentComponent::setupComboBoxes()
     
     // BaseChord3&7 ComboBox
     baseChord3and7Combo.addItem("(none)", 1);  // 空文字列の代わりに "(none)" を表示
-    juce::StringArray baseChord3and7Options = {"?", "maj", "m", "maj7", "7", "m7", "m maj7", "m7(b5)", "dim", "dim7", "sus4", "sus2"};
+    juce::StringArray baseChord3and7Options = {
+        juce::String(juce::CharPointer_UTF8("?")),
+        juce::String(juce::CharPointer_UTF8("Δ")),
+        juce::String(juce::CharPointer_UTF8("-")),
+        juce::String(juce::CharPointer_UTF8("Δ7")),
+        juce::String(juce::CharPointer_UTF8("7")),
+        juce::String(juce::CharPointer_UTF8("-7")),
+        juce::String(juce::CharPointer_UTF8("-Δ7")),
+        juce::String(juce::CharPointer_UTF8("ø")),
+        juce::String(juce::CharPointer_UTF8("°")),
+        juce::String(juce::CharPointer_UTF8("°7")),
+        juce::String(juce::CharPointer_UTF8("𝑠𝑢𝑠4")),
+        juce::String(juce::CharPointer_UTF8("𝑠𝑢𝑠2")),
+    };
     for (int i = 0; i < baseChord3and7Options.size(); ++i) {
         baseChord3and7Combo.addItem(baseChord3and7Options[i], i + 2);
     }
@@ -922,7 +1009,34 @@ void ChordRegistrationComponent::drawChord(juce::Graphics& g, const Chord& chord
     // コードテキストを描画
     juce::String chordText = formatChordText(chord);
     g.setColour(juce::Colours::black);
-    g.setFont(20.0f);  // フォントサイズを12.0fから16.0fに変更
+    
+    // Unicode文字（Δ）が正しく表示されるようにフォントを設定
+    juce::Font font(20.0f);
+    
+    // より確実なUnicodeサポートのためのフォント設定
+    #if JUCE_WINDOWS
+        // WindowsでUnicodeサポートの良いフォントを試す
+        auto availableFonts = juce::Font::findAllTypefaceNames();
+        if (availableFonts.contains("Arial Unicode MS"))
+        {
+            font.setTypefaceName("Arial Unicode MS");
+        }
+        else if (availableFonts.contains("Segoe UI"))
+        {
+            font.setTypefaceName("Segoe UI");
+        }
+        else
+        {
+            font.setTypefaceName(juce::Font::getDefaultSansSerifFontName());
+        }
+    #elif JUCE_MAC
+        font.setTypefaceName("Arial Unicode MS");
+    #else
+        font.setTypefaceName("DejaVu Sans");
+    #endif
+    
+    g.setFont(font);
+    
     g.drawText(chordText, startX + 5 + margin, y + 5 + margin, width - 10 - 2 * margin, height - 10 - 2 * margin, juce::Justification::centredLeft, true);
 }
 
@@ -969,6 +1083,19 @@ void ChordRegistrationComponent::drawDragPreview(juce::Graphics& g) const
 
 juce::String ChordRegistrationComponent::formatChordText(const Chord& chord) const
 {
+    // テンション表記を上付き文字に変換するヘルパー関数
+    auto convertTensionToSuperscript = [](const juce::String& tension) -> juce::String {
+        if (tension == "-9") return juce::String(juce::CharPointer_UTF8("⁻⁹"));
+        if (tension == "9") return juce::String(juce::CharPointer_UTF8("⁹"));
+        if (tension == "+9") return juce::String(juce::CharPointer_UTF8("⁺⁹"));
+        if (tension == "11") return juce::String(juce::CharPointer_UTF8("¹¹"));
+        if (tension == "+11") return juce::String(juce::CharPointer_UTF8("⁺¹¹"));
+        if (tension == "-5") return juce::String(juce::CharPointer_UTF8("⁻⁵"));
+        if (tension == "-13") return juce::String(juce::CharPointer_UTF8("⁻¹³"));
+        if (tension == "13") return juce::String(juce::CharPointer_UTF8("¹³"));
+        return tension; // 変換対象外の場合はそのまま返す
+    };
+    
     juce::String result;
     
     // Prefix
@@ -982,14 +1109,14 @@ juce::String ChordRegistrationComponent::formatChordText(const Chord& chord) con
         result += " " + chord.chord3and7;
     }
     
-    // Tensions
+    // Tensions（上付き文字に変換）
     if (!chord.tensions.isEmpty()) {
-        result += " (";
+        result += "⁽";
         for (int i = 0; i < chord.tensions.size(); ++i) {
-            if (i > 0) result += ", ";
-            result += chord.tensions[i];
+            if (i > 0) result += juce::String(juce::CharPointer_UTF8(" ")); // 上付きカンマ + スペース
+            result += convertTensionToSuperscript(chord.tensions[i]);
         }
-        result += ")";
+        result += "⁾";
     }
     
     // Base + BaseChord3&7

@@ -2,6 +2,25 @@ cmake_minimum_required(VERSION 3.22)
 
 project(KaimeiHu VERSION 0.0.1)
 
+# UTF-8エンコーディングを設定
+if(MSVC)
+    # MSVCの場合 - /utf-8オプションのみを使用（これが推奨）
+    add_compile_options(/utf-8)
+    add_compile_definitions(_UNICODE UNICODE)
+else()
+    # GCC/Clangの場合
+    set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -finput-charset=UTF-8 -fexec-charset=UTF-8")
+    add_compile_options(-finput-charset=UTF-8 -fexec-charset=UTF-8)
+endif()
+
+# 全体的なUTF-8サポート
+set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -DUNICODE -D_UNICODE")
+set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -DUNICODE -D_UNICODE")
+
+# ソースファイルのエンコーディングを明示的に設定
+set_property(GLOBAL PROPERTY CXX_STANDARD 17)
+set_property(GLOBAL PROPERTY CXX_STANDARD_REQUIRED ON)
+
 add_subdirectory(JUCE)
 
 juce_add_gui_app(KaimeiHu
