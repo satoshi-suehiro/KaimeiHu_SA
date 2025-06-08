@@ -851,8 +851,8 @@ void ChordRegistrationComponent::drawChord(juce::Graphics& g, const Chord& chord
     
     // 選択状態で明度を調整
     juce::Colour backgroundColor = chord.isSelected ? 
-        baseColor.withAlpha(0.95f).brighter(0.4f) : 
-        baseColor.withAlpha(0.9f).brighter(0.2f);
+        baseColor.withAlpha(0.9f).brighter(0.2f) : 
+        baseColor.withAlpha(0.8f);
     
     g.setColour(backgroundColor);
     g.fillRect(startX, y, width, height);
