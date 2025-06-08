@@ -39,6 +39,9 @@ namespace KeyConfig
     // テスト用スタート位置クリアのキー設定
     static constexpr char KEY_CLEAR_TEST_START = 'r';
 
+    // コード伸張機能のキー設定
+    static constexpr char KEY_CHORD_RESIZE = 'f';
+
     // 選択したノート削除
     static constexpr int KEY_DELETE_NOTES = KeyCodes::BACKSPACE;
 

@@ -134,6 +134,7 @@ public:
     void mouseDown(const juce::MouseEvent& event) override;
     void mouseDrag(const juce::MouseEvent& event) override;
     void mouseUp(const juce::MouseEvent& event) override;
+    void mouseMove(const juce::MouseEvent& event) override;
     
     // Timer のオーバーライド
     void timerCallback() override;
@@ -183,41 +184,54 @@ public:
     // コードの調整（totalTicksに基づいて削除または右端を削る）
     void adjustChordsToTotalTicks();
 
-    // ドラッグ状態
-    bool isDragging;
-    int dragStartTick;
-    int dragCurrentTick;
-    int dragRow;
+    // ドラッグ関連の状態
+    bool isDragging = false;
+    int dragStartX = 0;
+    int dragStartY = 0;
+    int dragStartTick = 0;
+    int dragEndTick = 0;
+    int dragRow = 0;
     
+    // コード伸張関連の状態
+    bool isChordResizeMode = false;
+    bool isResizing = false;
+    Chord* resizingChord = nullptr;
+    bool isResizingStart = false;  // true: 開始位置をリサイズ, false: 終了位置をリサイズ
+    int originalStartTick = 0;
+    int originalEndTick = 0;
+    
+    // 選択状態
+    Chord* selectedChord = nullptr;
+    
+    // コンポーネント参照
+    MainComponent* mainComponent = nullptr;
+    SequencerGrid* sequencerGrid = nullptr;
+    
+    // 表示関連
+    float pixelsPerTick = 0.5f;
+    int scrollOffsetX = 0;
+    int scrollOffsetY = 0;
+    
+    // 小節関連
+    int numBars = 4;
+    std::vector<BarProperties> barProperties;
+    std::vector<ChordGridLinePosition> gridLinePositions;
+    
+    // コード管理
+    std::vector<Chord> chords;
+    
+    // コード伸張機能のメソッド
+    bool isChordResizeModeActive() const;
+    bool isPointOnChordEdge(int x, int y, Chord& chord, bool& isStartEdge);
+    void updateMouseCursor(const juce::MouseEvent& event);
+    void startChordResize(Chord* chord, bool isStartEdge);
+    void updateChordResize(int newTick);
+    void finishChordResize();
+
     // コード設定ウィンドウを開くメソッド
     void openChordSettingsWindow(Chord& chord);
 
 private:
-    // メンバー変数
-    std::vector<Chord> chords;
-    std::vector<ChordGridLinePosition> gridLinePositions;
-    std::vector<BarProperties> barProperties;
-    float pixelsPerTick;
-    int numBars;
-    int gridWidth;
-    int gridHeight;
-    static constexpr int ROW_HEIGHT = 50;
-    int ROW_LABEL_WIDTH;  // 見出し欄の幅（変更可能）
-    static constexpr int NUM_ROWS = 2;
-    
-    // スクロール同期用
-    int scrollOffsetX;
-    
-    // 選択されたコード
-    Chord* selectedChord;
-    
-    // コード設定ウィンドウ
-    std::unique_ptr<ChordSettingsWindow> currentSettingsWindow;
-    
-    // 参照
-    MainComponent* mainComponent;
-    SequencerGrid* sequencerGrid;
-    
     // プライベートメソッド
     void createOrUpdateChord(int startTick, int endTick, int row);
     void selectChord(Chord* chord);
@@ -225,17 +239,27 @@ private:
     void deleteSelectedChord();
     void updateChordDisplay();
     
-    // グリッド描画
+    // 描画メソッド
     void drawGrid(juce::Graphics& g);
     void drawChords(juce::Graphics& g);
     void drawChord(juce::Graphics& g, const Chord& chord) const;
     void drawDragPreview(juce::Graphics& g) const;
     
-    // コード検索
+    // ユーティリティメソッド
     Chord* findChordAt(int tick, int row);
     
-    // コードテキスト生成
+    // テキスト表示用
     juce::String formatChordText(const Chord& chord) const;
+    
+    // 定数
+    static constexpr int ROW_HEIGHT = 50;
+    int ROW_LABEL_WIDTH = 100;  // 見出し欄の幅（変更可能）
+    static constexpr int NUM_ROWS = 2;
+    int gridWidth = 0;
+    int gridHeight = 0;
+    
+    // コード設定ウィンドウ
+    std::unique_ptr<ChordSettingsWindow> currentSettingsWindow;
     
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ChordRegistrationComponent)
 }; 

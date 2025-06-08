@@ -2,6 +2,7 @@
 #include "MainComponent.h"
 #include "SequencerGrid.h"
 #include "GridVisualConfig.h"
+#include "KeyConfig.h"
 
 //==============================================================================
 // ChordSettingsWindow::ContentComponent の実装
@@ -269,8 +270,11 @@ void ChordSettingsWindow::buttonClicked(juce::Button* button)
 
 ChordRegistrationComponent::ChordRegistrationComponent(int numBars)
     : numBars(numBars), pixelsPerTick(0.5f), gridWidth(0), gridHeight(NUM_ROWS * ROW_HEIGHT),
-      isDragging(false), dragStartTick(0), dragCurrentTick(0), dragRow(0),
-      selectedChord(nullptr), currentSettingsWindow(nullptr), scrollOffsetX(0)
+      isDragging(false), dragStartX(0), dragStartY(0), dragStartTick(0), dragEndTick(0), dragRow(0),
+      isChordResizeMode(false), isResizing(false), resizingChord(nullptr), isResizingStart(false),
+      originalStartTick(0), originalEndTick(0),
+      selectedChord(nullptr), currentSettingsWindow(nullptr), scrollOffsetX(0), scrollOffsetY(0),
+      mainComponent(nullptr), sequencerGrid(nullptr)
 {
     // 見出し欄の幅をピッチインジケーターと同じ60ピクセルに設定
     ROW_LABEL_WIDTH = 60;
@@ -386,6 +390,34 @@ void ChordRegistrationComponent::mouseDown(const juce::MouseEvent& event)
     int tick = xToTick(event.x);
     int row = yToRow(event.y);
     
+    // fキーが押されている場合はコード伸張モード
+    if (isChordResizeModeActive())
+    {
+        // 既存のコードの端をクリックした場合
+        for (auto& chord : chords)
+        {
+            if (chord.row == row)
+            {
+                bool isStartEdge = false;
+                if (isPointOnChordEdge(event.x, event.y, chord, isStartEdge))
+                {
+                    startChordResize(&chord, isStartEdge);
+                    return;
+                }
+            }
+        }
+        
+        // コードの端以外をクリックした場合は通常の選択動作を行う
+        Chord* clickedChord = findChordAt(tick, row);
+        if (clickedChord != nullptr)
+        {
+            selectChord(clickedChord);
+            return;
+        }
+        
+        return; // コード伸張モードでは新しいコードは作成しない
+    }
+    
     // 既存のコードをクリックした場合
     Chord* clickedChord = findChordAt(tick, row);
     if (clickedChord != nullptr)
@@ -396,8 +428,10 @@ void ChordRegistrationComponent::mouseDown(const juce::MouseEvent& event)
     
     // 新しいコードの作成を開始
     isDragging = true;
+    dragStartX = event.x;
+    dragStartY = event.y;
     dragStartTick = findLeftGridPosition(tick);  // 最も近い左のグリッド線に吸着
-    dragCurrentTick = dragStartTick;
+    dragEndTick = dragStartTick;
     dragRow = row;
     
     repaint();
@@ -405,6 +439,14 @@ void ChordRegistrationComponent::mouseDown(const juce::MouseEvent& event)
 
 void ChordRegistrationComponent::mouseDrag(const juce::MouseEvent& event)
 {
+    // コード伸張中の場合
+    if (isResizing)
+    {
+        int tick = xToTick(event.x);
+        updateChordResize(tick);
+        return;
+    }
+    
     if (!isDragging)
         return;
     
@@ -414,12 +456,12 @@ void ChordRegistrationComponent::mouseDrag(const juce::MouseEvent& event)
     if (tick >= dragStartTick)
     {
         // 右方向にドラッグしている場合は右のグリッド線に吸着
-        dragCurrentTick = findRightGridPosition(tick);
+        dragEndTick = findRightGridPosition(tick);
     }
     else
     {
         // 左方向にドラッグしている場合は左のグリッド線に吸着
-        dragCurrentTick = findLeftGridPosition(tick);
+        dragEndTick = findLeftGridPosition(tick);
     }
     
     repaint();
@@ -427,6 +469,13 @@ void ChordRegistrationComponent::mouseDrag(const juce::MouseEvent& event)
 
 void ChordRegistrationComponent::mouseUp(const juce::MouseEvent& event)
 {
+    // コード伸張中の場合
+    if (isResizing)
+    {
+        finishChordResize();
+        return;
+    }
+    
     if (!isDragging) return;
     
     isDragging = false;
@@ -437,13 +486,18 @@ void ChordRegistrationComponent::mouseUp(const juce::MouseEvent& event)
     
     // 最小幅チェック
     int minWidth = 10;  // 最小幅（ピクセル）
-    if (std::abs(tickToXWithoutScroll(dragCurrentTick) - tickToXWithoutScroll(dragStartTick)) < minWidth) {
+    if (std::abs(tickToXWithoutScroll(dragEndTick) - tickToXWithoutScroll(dragStartTick)) < minWidth) {
         repaint();
         return;
     }
     
     // グリッド線に吸着してコードを作成
-    createOrUpdateChord(dragStartTick, dragCurrentTick, dragRow);
+    createOrUpdateChord(dragStartTick, dragEndTick, dragRow);
+}
+
+void ChordRegistrationComponent::mouseMove(const juce::MouseEvent& event)
+{
+    updateMouseCursor(event);
 }
 
 void ChordRegistrationComponent::timerCallback()
@@ -878,8 +932,8 @@ void ChordRegistrationComponent::drawDragPreview(juce::Graphics& g) const
         return;
     
     // グリッド線に吸着した位置でプレビューを描画
-    int startTick = std::min(dragStartTick, dragCurrentTick);
-    int endTick = std::max(dragStartTick, dragCurrentTick);
+    int startTick = std::min(dragStartTick, dragEndTick);
+    int endTick = std::max(dragStartTick, dragEndTick);
     
     int startX = tickToXWithoutScroll(startTick) + ROW_LABEL_WIDTH - scrollOffsetX;
     int endX = tickToXWithoutScroll(endTick) + ROW_LABEL_WIDTH - scrollOffsetX;
@@ -986,4 +1040,226 @@ Chord* ChordRegistrationComponent::findChordAt(int tick, int row)
         }
     }
     return nullptr;
+}
+
+// コード伸張機能のメソッド実装
+bool ChordRegistrationComponent::isChordResizeModeActive() const
+{
+    // fキーが押されているかチェック
+    return juce::KeyPress::isKeyCurrentlyDown(KeyConfig::KEY_CHORD_RESIZE);
+}
+
+bool ChordRegistrationComponent::isPointOnChordEdge(int x, int y, Chord& chord, bool& isStartEdge)
+{
+    int row = yToRow(y);
+    if (row != chord.row) return false;
+    
+    int startX = tickToXWithoutScroll(chord.startTick) + ROW_LABEL_WIDTH - scrollOffsetX;
+    int endX = tickToXWithoutScroll(chord.endTick) + ROW_LABEL_WIDTH - scrollOffsetX;
+    
+    // グリッド1マス分の幅を計算
+    int gridCellWidth = static_cast<int>(pixelsPerTick * (getTotalTicks() / (numBars * 16))); // 16分音符1つ分
+    if (gridCellWidth < 10) gridCellWidth = 10; // 最小幅を保証
+    
+    // 開始位置の端（左端）
+    if (x >= startX && x <= startX + gridCellWidth)
+    {
+        isStartEdge = true;
+        return true;
+    }
+    
+    // 終了位置の端（右端）
+    if (x >= endX - gridCellWidth && x <= endX)
+    {
+        isStartEdge = false;
+        return true;
+    }
+    
+    return false;
+}
+
+void ChordRegistrationComponent::updateMouseCursor(const juce::MouseEvent& event)
+{
+    if (event.x < ROW_LABEL_WIDTH)
+    {
+        setMouseCursor(juce::MouseCursor::NormalCursor);
+        return;
+    }
+    
+    if (isChordResizeModeActive())
+    {
+        int row = yToRow(event.y);
+        
+        // コードの端にマウスがある場合はリサイズカーソルを表示
+        for (auto& chord : chords)
+        {
+            if (chord.row == row)
+            {
+                bool isStartEdge = false;
+                if (isPointOnChordEdge(event.x, event.y, chord, isStartEdge))
+                {
+                    setMouseCursor(juce::MouseCursor::LeftRightResizeCursor);
+                    return;
+                }
+            }
+        }
+    }
+    
+    setMouseCursor(juce::MouseCursor::NormalCursor);
+}
+
+void ChordRegistrationComponent::startChordResize(Chord* chord, bool isStartEdge)
+{
+    if (chord == nullptr) return;
+    
+    isResizing = true;
+    resizingChord = chord;
+    isResizingStart = isStartEdge;
+    originalStartTick = chord->startTick;
+    originalEndTick = chord->endTick;
+    
+    // リサイズ中のカーソルを設定
+    setMouseCursor(juce::MouseCursor::LeftRightResizeCursor);
+}
+
+void ChordRegistrationComponent::updateChordResize(int newTick)
+{
+    if (!isResizing || resizingChord == nullptr) return;
+    
+    // グリッド線に吸着
+    int snappedTick = isResizingStart ? findLeftGridPosition(newTick) : findRightGridPosition(newTick);
+    
+    // リサイズ中のコードのインデックスを取得
+    int resizingChordIndex = -1;
+    for (size_t i = 0; i < chords.size(); ++i)
+    {
+        if (&chords[i] == resizingChord)
+        {
+            resizingChordIndex = static_cast<int>(i);
+            break;
+        }
+    }
+    
+    if (resizingChordIndex == -1) return; // リサイズ中のコードが見つからない
+    
+    // 元のコードの情報を保存
+    int originalRow = resizingChord->row;
+    
+    // 最小グリッド1マス分のサイズを計算
+    int minGridSize = 1;
+    if (!gridLinePositions.empty() && gridLinePositions.size() > 1)
+    {
+        // 隣接するグリッド線の間隔を取得
+        for (size_t i = 1; i < gridLinePositions.size(); ++i)
+        {
+            int interval = gridLinePositions[i].tick - gridLinePositions[i-1].tick;
+            if (interval > 0)
+            {
+                minGridSize = interval;
+                break;
+            }
+        }
+    }
+    
+    if (isResizingStart)
+    {
+        // 開始位置をリサイズ（左端を動かす）
+        int maxStartTick = originalEndTick - minGridSize; // 最小1グリッド分の長さを保証
+        resizingChord->startTick = juce::jmin(snappedTick, maxStartTick);
+    }
+    else
+    {
+        // 終了位置をリサイズ（右端を動かす）
+        int minEndTick = originalStartTick + minGridSize; // 最小1グリッド分の長さを保証
+        resizingChord->endTick = juce::jmax(snappedTick, minEndTick);
+    }
+    
+    // 重複するコードの端を削る（リサイズ中のコード以外）
+    std::vector<int> indicesToRemove; // 完全に内包されるコードのインデックス
+    
+    for (int i = 0; i < static_cast<int>(chords.size()); ++i)
+    {
+        // リサイズ中のコード自体はスキップ
+        if (i == resizingChordIndex) continue;
+        
+        auto& chord = chords[i];
+        
+        // 同じ行で重複しているコードを処理
+        if (chord.row == originalRow)
+        {
+            // 完全に内包される場合は削除対象に追加
+            if (chord.startTick >= resizingChord->startTick && chord.endTick <= resizingChord->endTick)
+            {
+                indicesToRemove.push_back(i);
+            }
+            // 部分的に重複する場合は端を削る
+            else if (chord.startTick < resizingChord->endTick && chord.endTick > resizingChord->startTick)
+            {
+                // 左側が重複している場合（リサイズ中のコードの開始位置より前から始まって、途中で重複）
+                if (chord.startTick < resizingChord->startTick && chord.endTick > resizingChord->startTick)
+                {
+                    // 重複部分の右端を削る
+                    chord.endTick = resizingChord->startTick;
+                    
+                    // 最小サイズチェック
+                    if (chord.endTick - chord.startTick < minGridSize)
+                    {
+                        indicesToRemove.push_back(i);
+                    }
+                }
+                // 右側が重複している場合（リサイズ中のコードの終了位置より後まで続いて、途中で重複）
+                else if (chord.startTick < resizingChord->endTick && chord.endTick > resizingChord->endTick)
+                {
+                    // 重複部分の左端を削る
+                    chord.startTick = resizingChord->endTick;
+                    
+                    // 最小サイズチェック
+                    if (chord.endTick - chord.startTick < minGridSize)
+                    {
+                        indicesToRemove.push_back(i);
+                    }
+                }
+            }
+        }
+    }
+    
+    // インデックスの大きい順に削除（インデックスのずれを防ぐため）
+    std::sort(indicesToRemove.rbegin(), indicesToRemove.rend());
+    for (int index : indicesToRemove)
+    {
+        chords.erase(chords.begin() + index);
+        
+        // リサイズ中のコードのインデックスを調整
+        if (index < resizingChordIndex)
+        {
+            resizingChordIndex--;
+        }
+    }
+    
+    // リサイズ中のコードのポインタを更新
+    if (resizingChordIndex >= 0 && resizingChordIndex < static_cast<int>(chords.size()))
+    {
+        resizingChord = &chords[resizingChordIndex];
+    }
+    else
+    {
+        // リサイズ中のコードが削除された場合（通常は起こらないはず）
+        isResizing = false;
+        resizingChord = nullptr;
+    }
+    
+    repaint();
+}
+
+void ChordRegistrationComponent::finishChordResize()
+{
+    if (!isResizing) return;
+    
+    isResizing = false;
+    resizingChord = nullptr;
+    
+    // カーソルを通常に戻す
+    setMouseCursor(juce::MouseCursor::NormalCursor);
+    
+    repaint();
 } 
