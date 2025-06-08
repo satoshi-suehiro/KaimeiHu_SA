@@ -844,6 +844,8 @@ void ChordRegistrationComponent::drawChord(juce::Graphics& g, const Chord& chord
         width = clippedWidth;
     }
     
+    const int margin = 1; // 隣接するコードの境界を明確にするためのマージン
+    
     // 行ごとの基本色を設定（Main=水色、Alt=黄緑）
     juce::Colour baseColor = (chord.row == 0) ? 
         juce::Colours::lightblue : 
@@ -855,19 +857,19 @@ void ChordRegistrationComponent::drawChord(juce::Graphics& g, const Chord& chord
         baseColor.withAlpha(0.8f);
     
     g.setColour(backgroundColor);
-    g.fillRect(startX, y, width, height);
+    g.fillRect(startX + margin, y + margin, width - 2 * margin, height - 2 * margin);
     
     // 枠線は選択状態のときのみ描画
     if (chord.isSelected) {
         g.setColour(juce::Colours::darkblue);
-        g.drawRect(startX, y, width, height, 2);
+        g.drawRect(startX + margin, y + margin, width - 2 * margin, height - 2 * margin, 2);
     }
     
     // コードテキストを描画
     juce::String chordText = formatChordText(chord);
     g.setColour(juce::Colours::black);
     g.setFont(20.0f);  // フォントサイズを12.0fから16.0fに変更
-    g.drawText(chordText, startX + 5, y + 5, width - 10, height - 10, juce::Justification::centredLeft, true);
+    g.drawText(chordText, startX + 5 + margin, y + 5 + margin, width - 10 - 2 * margin, height - 10 - 2 * margin, juce::Justification::centredLeft, true);
 }
 
 void ChordRegistrationComponent::drawDragPreview(juce::Graphics& g) const
@@ -895,6 +897,8 @@ void ChordRegistrationComponent::drawDragPreview(juce::Graphics& g) const
         width = clippedWidth;
     }
     
+    const int margin = 1; // 隣接するコードの境界を明確にするためのマージン
+    
     // プレビューの色を行に応じて設定（コードの色とほぼ同じ）
     juce::Colour previewColor = (dragRow == 0) ? 
         juce::Colours::lightblue.withAlpha(0.6f) : 
@@ -902,11 +906,11 @@ void ChordRegistrationComponent::drawDragPreview(juce::Graphics& g) const
     
     // プレビューの背景を描画
     g.setColour(previewColor);
-    g.fillRect(startX, y, width, height);
+    g.fillRect(startX + margin, y + margin, width - 2 * margin, height - 2 * margin);
     
     // プレビューの枠線を描画
     g.setColour(juce::Colours::orange);
-    g.drawRect(startX, y, width, height, 2);
+    g.drawRect(startX + margin, y + margin, width - 2 * margin, height - 2 * margin, 2);
 }
 
 juce::String ChordRegistrationComponent::formatChordText(const Chord& chord) const
