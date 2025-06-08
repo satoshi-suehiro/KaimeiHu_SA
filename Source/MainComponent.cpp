@@ -189,17 +189,32 @@ MainComponent::MainComponent()
             lastBarSettings = sequencerGrid->getBarProperties(oldNumBars - 1);
         }
         
-        // 小節数を変更
+        // 小節数を変更（SequencerGridを先に変更）
         sequencerGrid->setNumBars(newNumBars);
-        chordRegistration->setNumBars(newNumBars);
         
-        // 増加した小節に最後の小節と同じ設定を適用
+        // 増加した小節に最後の小節と同じ設定を適用（SequencerGridのみ）
         if (newNumBars > oldNumBars) {
             for (int i = oldNumBars; i < newNumBars; ++i) {
                 sequencerGrid->setBarProperties(i, lastBarSettings);
-                chordRegistration->setBarProperties(i, lastBarSettings);
             }
         }
+        
+        // SequencerGridのグリッド線を再計算
+        sequencerGrid->recalculateGridLines();
+        sequencerGrid->updateGridLayout();
+        
+        // ChordRegistrationComponentの小節数を変更
+        chordRegistration->setNumBars(newNumBars);
+        
+        // ChordRegistrationComponentに全ての小節プロパティを同期
+        for (int i = 0; i < newNumBars; ++i) {
+            BarProperties barProperty = sequencerGrid->getBarProperties(i);
+            chordRegistration->setBarProperties(i, barProperty);
+        }
+        
+        // ChordRegistrationComponentのグリッド線を再計算
+        chordRegistration->calculateGridLinePositions();
+        chordRegistration->updateGridSize();
         
         updateBarSettings();
     };
@@ -320,14 +335,6 @@ MainComponent::MainComponent()
         }
     };
 
-    // 各小節にデフォルト設定を適用（4/4拍子、4分割、ループカウント1）
-    for (int i = 0; i < sequencerGrid->getNumBars(); ++i)
-    {
-        BarProperties defaultBarProperties(TimeSignatureDenominator::QUARTER_NOTE, 4, 4);
-        sequencerGrid->setBarProperties(i, defaultBarProperties);
-        chordRegistration->setBarProperties(i, defaultBarProperties);
-    }
-    
     // コード登録UIの初期ズーム設定
     chordRegistration->setPixelsPerTick(sequencerGrid->getPixelsPerTick());
 
@@ -427,6 +434,9 @@ void MainComponent::updateZoom()
     float newZoom = static_cast<float>(zoomSlider.getValue());
     sequencerGrid->setPixelsPerTick(newZoom);
     chordRegistration->setPixelsPerTick(newZoom);
+    
+    // ChordRegistrationComponentのグリッドサイズも更新
+    chordRegistration->updateGridSize();
 }
 
 void MainComponent::onBarSettingsChanged(int barIndex)
@@ -435,7 +445,12 @@ void MainComponent::onBarSettingsChanged(int barIndex)
     BarProperties barProperty = sequencerGrid->getBarProperties(barIndex);
     chordRegistration->setBarProperties(barIndex, barProperty);
     
-    // ChordRegistrationComponentのグリッド線を再計算
+    // グリッド線の再計算を強制実行
+    sequencerGrid->recalculateGridLines();
+    chordRegistration->calculateGridLinePositions();
+    
+    // ChordRegistrationComponentのグリッドサイズとグリッド線を更新
+    chordRegistration->updateGridSize();
     chordRegistration->repaint();
 }
 
@@ -448,7 +463,12 @@ void MainComponent::onAllBarsSettingsChanged(int fromBarIndex)
         chordRegistration->setBarProperties(i, barProperty);
     }
     
-    // ChordRegistrationComponentのグリッド線を再計算
+    // グリッド線の再計算を強制実行
+    sequencerGrid->recalculateGridLines();
+    chordRegistration->calculateGridLinePositions();
+    
+    // ChordRegistrationComponentのグリッドサイズとグリッド線を更新
+    chordRegistration->updateGridSize();
     chordRegistration->repaint();
 }
 

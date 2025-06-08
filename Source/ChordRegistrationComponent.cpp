@@ -295,7 +295,7 @@ ChordRegistrationComponent::~ChordRegistrationComponent()
 
 void ChordRegistrationComponent::paint(juce::Graphics& g)
 {
-    // 背景色を少し薄くする
+    // 背景色を統一
     g.fillAll(juce::Colour(
         static_cast<juce::uint8>(GridVisualConfig::BACKGROUND_COLOR_R + 5),
         static_cast<juce::uint8>(GridVisualConfig::BACKGROUND_COLOR_G + 5),
@@ -454,19 +454,27 @@ void ChordRegistrationComponent::timerCallback()
 void ChordRegistrationComponent::setNumBars(int newNumBars)
 {
     if (newNumBars != numBars) {
+        int oldNumBars = numBars;
         numBars = newNumBars;
+        
+        // 小節プロパティ配列のサイズを調整
         barProperties.resize(numBars);
         
-        // 新しい小節には既存の最後の小節のプロパティをコピー
-        if (numBars > 0) {
-            BarProperties lastBarProperty = (barProperties.size() > 1) ? barProperties[barProperties.size() - 2] : BarProperties();
-            for (int i = barProperties.size() - 1; i < numBars; ++i) {
-                if (i >= 0) barProperties[i] = lastBarProperty;
+        // 小節数が増加した場合のみ、デフォルト値で初期化
+        // （実際の値はMainComponentから後で設定される）
+        if (newNumBars > oldNumBars) {
+            for (int i = oldNumBars; i < newNumBars; ++i) {
+                barProperties[i] = BarProperties(); // デフォルト値で初期化
             }
         }
         
-        updateGridSize();
+        // グリッド線位置を再計算（小節数変更時に必要）
         calculateGridLinePositions();
+        updateGridSize();
+        
+        // 小節数が減少した場合、範囲外のコードを調整
+        adjustChordsToTotalTicks();
+        
         repaint();
     }
 }
@@ -476,6 +484,8 @@ void ChordRegistrationComponent::setBarProperties(int barIndex, const BarPropert
     if (barIndex >= 0 && barIndex < barProperties.size()) {
         barProperties[barIndex] = barProperty;
         calculateGridLinePositions();
+        updateGridSize();
+        adjustChordsToTotalTicks();
         repaint();
     }
 }
@@ -583,6 +593,60 @@ void ChordRegistrationComponent::calculateGridLinePositions()
     
     // 最後の小節線
     gridLinePositions.emplace_back(currentTick, ChordGridLinePosition::Bar);
+}
+
+void ChordRegistrationComponent::adjustChordsToTotalTicks()
+{
+    int totalTicks = getTotalTicks();
+    
+    for (size_t i = 0; i < chords.size(); /* インクリメントは中で行う */)
+    {
+        auto& chord = chords[i];
+        
+        // コードが完全に範囲外の場合は削除
+        if (chord.startTick >= totalTicks)
+        {
+            // 選択されているコードが削除される場合は選択を解除
+            if (selectedChord == &chord)
+            {
+                selectedChord = nullptr;
+                if (currentSettingsWindow != nullptr)
+                {
+                    currentSettingsWindow->setVisible(false);
+                    currentSettingsWindow.reset();
+                }
+            }
+            
+            chords.erase(chords.begin() + i);
+            continue;
+        }
+        
+        // コードの終端が範囲外の場合は右端を削る
+        if (chord.endTick > totalTicks)
+        {
+            chord.endTick = totalTicks;
+            
+            // コードの長さが0以下になった場合は削除
+            if (chord.endTick <= chord.startTick)
+            {
+                // 選択されているコードが削除される場合は選択を解除
+                if (selectedChord == &chord)
+                {
+                    selectedChord = nullptr;
+                    if (currentSettingsWindow != nullptr)
+                    {
+                        currentSettingsWindow->setVisible(false);
+                        currentSettingsWindow.reset();
+                    }
+                }
+                
+                chords.erase(chords.begin() + i);
+                continue;
+            }
+        }
+        
+        ++i;
+    }
 }
 
 // グリッド線位置を探すメソッドの実装
@@ -770,6 +834,16 @@ void ChordRegistrationComponent::drawChord(juce::Graphics& g, const Chord& chord
     int width = endX - startX;
     int height = 50;
     
+    // 左側の見出し部分に重ならないように制限
+    if (startX < ROW_LABEL_WIDTH) {
+        int clippedWidth = width - (ROW_LABEL_WIDTH - startX);
+        if (clippedWidth <= 0) {
+            return; // 完全に見出し部分に隠れている場合は描画しない
+        }
+        startX = ROW_LABEL_WIDTH;
+        width = clippedWidth;
+    }
+    
     // 行ごとの基本色を設定（Main=水色、Alt=黄緑）
     juce::Colour baseColor = (chord.row == 0) ? 
         juce::Colours::lightblue : 
@@ -810,6 +884,16 @@ void ChordRegistrationComponent::drawDragPreview(juce::Graphics& g) const
     int y = rowToY(dragRow);
     int width = endX - startX;
     int height = 50;
+    
+    // 左側の見出し部分に重ならないように制限
+    if (startX < ROW_LABEL_WIDTH) {
+        int clippedWidth = width - (ROW_LABEL_WIDTH - startX);
+        if (clippedWidth <= 0) {
+            return; // 完全に見出し部分に隠れている場合は描画しない
+        }
+        startX = ROW_LABEL_WIDTH;
+        width = clippedWidth;
+    }
     
     // プレビューの色を行に応じて設定（コードの色とほぼ同じ）
     juce::Colour previewColor = (dragRow == 0) ? 

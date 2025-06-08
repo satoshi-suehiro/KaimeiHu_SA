@@ -228,6 +228,10 @@ public:
     void setPixelsPerTick(float newValue);
     float getPixelsPerTick() const { return pixelsPerTick; }
 
+    // グリッド更新メソッド（MainComponentから呼び出し可能）
+    void updateGridLayout() { updateGridSize(); }
+    void recalculateGridLines() { calculateGridLinePositions(); }
+
     // MainComponentへの参照を設定
     void setMainComponent(MainComponent* main) { mainComponent = main; }
 

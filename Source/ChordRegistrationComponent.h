@@ -173,6 +173,15 @@ public:
     
     // コード重複処理メソッド
     void removeOverlappingChords(int startTick, int endTick, int row);
+    
+    // グリッドサイズ更新
+    void updateGridSize();
+    
+    // グリッド線位置計算
+    void calculateGridLinePositions();
+    
+    // コードの調整（totalTicksに基づいて削除または右端を削る）
+    void adjustChordsToTotalTicks();
 
     // ドラッグ状態
     bool isDragging;
@@ -210,8 +219,6 @@ private:
     SequencerGrid* sequencerGrid;
     
     // プライベートメソッド
-    void updateGridSize();
-    void calculateGridLinePositions();
     void createOrUpdateChord(int startTick, int endTick, int row);
     void selectChord(Chord* chord);
     void deselectChord();

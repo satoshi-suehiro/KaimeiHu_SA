@@ -43,7 +43,11 @@ SequencerGrid::~SequencerGrid()
 
 void SequencerGrid::paint(juce::Graphics& g)
 {
-    g.fillAll(juce::Colour(static_cast<juce::uint8>(75), static_cast<juce::uint8>(75), static_cast<juce::uint8>(75)));
+    g.fillAll(juce::Colour(
+        static_cast<juce::uint8>(GridVisualConfig::BACKGROUND_COLOR_R),
+        static_cast<juce::uint8>(GridVisualConfig::BACKGROUND_COLOR_G),
+        static_cast<juce::uint8>(GridVisualConfig::BACKGROUND_COLOR_B)
+    ));
 }
 
 void SequencerGrid::resized()
@@ -894,6 +898,9 @@ void SequencerGrid::setNumBars(int newNumBars)
 
         // ノートの範囲を調整
         adjustNotesToTotalTicks();
+
+        // グリッド線の位置を再計算
+        calculateGridLinePositions();
 
         updateGridSize();
     }
