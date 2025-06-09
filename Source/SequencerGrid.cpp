@@ -610,7 +610,10 @@ void SequencerGrid::calculateGridLinePositions()
 void SequencerGrid::setTempo(double newTempo)
 {
     tempo = newTempo;
-    updateTimerInterval();
+    
+    // msPerTickも即座に再計算
+    double msPerBeat = 60000.0 / tempo;  // 1拍あたりの時間（ミリ秒）
+    msPerTick = msPerBeat / 480.0;       // 1tickあたりの時間（480 ticksが1拍）
 }
 
 void SequencerGrid::precalculateEvents()
@@ -683,13 +686,14 @@ void SequencerGrid::startPlayback()
     if (hasTestStartPosition())
     {
         currentPlayTick = testStartTick;
-        // テスト用スタート位置に対応する累積時間を計算
         accumulatedTimeMs = testStartTick * msPerTick;
+        currentBarIndex = getBarFromTick(testStartTick, barProperties);
     }
     else
     {
         currentPlayTick = 0;
         accumulatedTimeMs = 0.0;
+        currentBarIndex = 0;
     }
     
     isPlaying = true;
@@ -735,7 +739,7 @@ void SequencerGrid::startPlayback()
                 precalculatedEvents.push_back(PrecalculatedNoteEvent{
                     testStartTick,
                     note.pitch,
-                    note.endTick - testStartTick + 1, // 残りの長さ
+                    note.endTick - testStartTick, // 残りの長さ（+1を削除）
                     true,
                     note.channel
                 });
@@ -815,14 +819,14 @@ void SequencerGrid::startPlayback()
     currentLoopEventIndex = 0;
     previousTick = currentPlayTick;
     
-    // タイマーを開始
-    startTimer(5);
+    // タイマーを開始（1ミリ秒間隔で統一）
+    startTimer(1);
     
     // 時間計測開始
     lastTimeMs = juce::Time::getMillisecondCounterHiRes();
     
     // ログファイルに詳細を出力
-    outputPlaybackLogToFile();
+    // outputPlaybackLogToFile();
 }
 
 void SequencerGrid::stopPlayback()
@@ -903,6 +907,21 @@ void SequencerGrid::setNumBars(int newNumBars)
         calculateGridLinePositions();
 
         updateGridSize();
+        
+        // 小節変更イベントを計算
+        precalculatedBarEvents.clear();
+        int currentTick = 0;
+        for (int bar = 0; bar < barProperties.size(); ++bar)
+        {
+            int barTicks = barProperties[bar].getTotalTicks();
+            precalculatedBarEvents.push_back({
+                currentTick,
+                bar,
+                currentTick,
+                barTicks
+            });
+            currentTick += barTicks;
+        }
     }
 }
 
@@ -955,6 +974,7 @@ void SequencerGrid::timerCallback()
             displayPlayTick = 0;
             accumulatedTimeMs = 0;
             currentEventIndex = 0;
+            currentBarIndex = 0;
             
             // アクティブなノートをクリア
             for (const auto& note : activeNotes)
@@ -1006,22 +1026,21 @@ void SequencerGrid::timerCallback()
         }
     }
 
-    // 小節変更イベントを検索
-    int foundBarIndex = -1;
-    for (const auto& barEvent : precalculatedBarEvents)
+    if (currentBarIndex >= 0 && currentBarIndex < precalculatedBarEvents.size())
     {
-        if (barEvent.tick <= currentPlayTick && barEvent.tick + barEvent.barTicks > currentPlayTick)
+        const auto& currentBarEvent = precalculatedBarEvents[currentBarIndex];
+        int currentBarEndTick = currentBarEvent.tick + currentBarEvent.barTicks;
+        
+        // 現在の小節を超えた場合
+        if (currentPlayTick >= currentBarEndTick)
         {
-            foundBarIndex = barEvent.barIndex;
-            break;
+            // 次の小節に進む（通常の場合）
+            if (currentBarIndex + 1 < precalculatedBarEvents.size())
+            {
+                currentBarIndex += 1;
+                gridContent.repaint();
+            }
         }
-    }
-    
-    // 小節が変わった場合は更新
-    if (foundBarIndex != -1 && currentBarIndex != foundBarIndex)
-    {
-        currentBarIndex = foundBarIndex;
-        gridContent.repaint();
     }
 
     // 現在のtickまでのイベントを処理
@@ -1130,6 +1149,7 @@ void SequencerGrid::processLoopEvents(int currentTick)
                 currentPlayTick = loopEvent.targetTick;
                 displayPlayTick = loopEvent.targetTick;
                 accumulatedTimeMs = currentPlayTick * msPerTick;
+                currentBarIndex = loopEvent.barIndex;
                 
                 // ノートイベントのインデックスを更新
                 currentEventIndex = 0;
@@ -1204,31 +1224,6 @@ int SequencerGrid::xToTick(int x) const
 int SequencerGrid::yToNote(int y) const
 {
     return TOTAL_NOTES - 1 - (y / GRID_CELL_SIZE);
-}
-
-void SequencerGrid::updateTimerInterval()
-{
-    if (isPlaying)
-    {
-        stopTimer();
-        
-        // 現在の小節の拍子情報を取得
-        int currentBar = getBarFromTick(currentPlayTick, barProperties);
-        const auto& barProperty = barProperties[currentBar];
-        
-        // 拍子からtick数を取得
-        int ticksPerBeat = barProperty.getTicksPerBeat();         // 1拍あたりのtick数
-        
-        // 1拍あたりの時間（ミリ秒）を計算
-        double msPerBeat = 60000.0 / tempo;  // 1拍あたりの時間（ミリ秒）
-        
-        // 1tickあたりの時間（ミリ秒）を計算
-        // 4分音符に対して480 ticksという比率で計算
-        double msPerTick = msPerBeat * (static_cast<int>(TimeSignatureDenominator::QUARTER_NOTE) / static_cast<double>(ticksPerBeat));
-        
-        // タイマーを設定（最小1ms）
-        startTimer(std::max(1, static_cast<int>(msPerTick)));
-    }
 }
 
 bool SequencerGrid::keyPressed(const juce::KeyPress& key, juce::Component* originatingComponent)
@@ -2009,11 +2004,26 @@ void SequencerGrid::precalculateLoopEvents()
         else
             endTick = totalTicks;
         
+        // ジャンプ先のtickに対応するbarIndexを計算
+        int targetBarIndex = 0;
+        int cumTick = 0;
+        for (int bar = 0; bar < barProperties.size(); ++bar)
+        {
+            int barTicks = barProperties[bar].getTotalTicks();
+            if (targetTick < cumTick + barTicks)
+            {
+                targetBarIndex = bar;
+                break;
+            }
+            cumTick += barTicks;
+        }
+        
         // ループイベントを追加
         precalculatedLoopEvents.push_back({
             endTick - 1,  // 終了tickの直前でループ
             targetTick,   // 戻り先のtick
-            loopMarkers[i].loopCount  // ループ回数
+            loopMarkers[i].loopCount,  // ループ回数
+            targetBarIndex  // ジャンプ先の小節インデックス
         });
     }
 }
@@ -3109,7 +3119,8 @@ void SequencerGrid::outputPlaybackLogToFile()
         logContent << "Loop Event " << (i + 1) << ": ";
         logContent << "triggerTick=" << event.tick << " ";
         logContent << "jumpToTick=" << event.targetTick << " ";
-        logContent << "remainingLoops=" << event.remainingLoops << "\n";
+        logContent << "remainingLoops=" << event.remainingLoops << " ";
+        logContent << "targetBarIndex=" << (event.barIndex + 1) << "\n";
     }
     logContent << "\n";
     

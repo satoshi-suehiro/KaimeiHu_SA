@@ -292,6 +292,7 @@ private:
         int tick;           // イベント発生tick
         int targetTick;     // ジャンプ先tick
         int remainingLoops; // 残りループ回数
+        int barIndex;       // ジャンプ先の小節インデックス
     };
 
     // グリッドコンテンツクラス
