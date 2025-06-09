@@ -229,17 +229,17 @@ BarSettingsComponent::BarSettingsCanvas::BarSettingsPanel::BarSettingsPanel(Sequ
     
     // Doの関係性コンボボックス
     doRelationCombo.addItem("orig", 1);
-    doRelationCombo.addItem("+b5 (+#7)", 2);
+    doRelationCombo.addItem("+#1 (+b11)", 2);
     doRelationCombo.addItem("+#2 (+b10)", 3);
-    doRelationCombo.addItem("+b3 (+#9)", 4);
+    doRelationCombo.addItem("+#3 (+b9)", 4);
     doRelationCombo.addItem("+#4 (+b8)", 5);
-    doRelationCombo.addItem("+b1 (+#11)", 6);
+    doRelationCombo.addItem("+#5 (+b7)", 6);
     doRelationCombo.addItem("+b6 (+#6)", 7);
-    doRelationCombo.addItem("+#1 (+b11)", 8);
+    doRelationCombo.addItem("+b5 (+#7)", 8);
     doRelationCombo.addItem("+b4 (+#8)", 9);
-    doRelationCombo.addItem("+#3 (+b9)", 10);
+    doRelationCombo.addItem("+b3 (+#9)", 10);
     doRelationCombo.addItem("+b2 (+#10)", 11);
-    doRelationCombo.addItem("+#5 (+b7)", 12);
+    doRelationCombo.addItem("+b1 (+#11)", 12);
     doRelationCombo.addListener(this);
     addAndMakeVisible(doRelationCombo);
     

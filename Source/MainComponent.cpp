@@ -47,7 +47,7 @@ MainComponent::MainComponent()
     addAndMakeVisible(tempoDecButton);
 
     // 小節スライダーの設定
-    barsSlider.setRange(1, 16, 1);
+    barsSlider.setRange(1, 500, 1);
     barsSlider.setValue(4, juce::dontSendNotification);
     barsSlider.setTextBoxStyle(juce::Slider::TextBoxRight, false, 50, 20);
     addAndMakeVisible(barsSlider);

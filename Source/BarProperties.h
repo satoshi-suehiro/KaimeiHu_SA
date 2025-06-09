@@ -63,7 +63,8 @@ struct BarProperties
     static int calculateBasePitch(int globalBasePitch, int relationId)
     {
         // Map relationId (1-12) to pitch offset (0-11)
-        const int offsets[] = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11 };
+        // 新しい順序: orig, +#1, +#2, +#3, +#4, +#5, +b6, +b5, +b4, +b3, +b2, +b1
+        const int offsets[] = { 0, 7, 2, 9, 4, 11, 6, 1, 8, 3, 10, 5 };
         int offset = offsets[relationId - 1]; // 配列インデックスは0から始まるため、-1を行う
         
         // 計算されたピッチ (0-11の範囲内に収める)
