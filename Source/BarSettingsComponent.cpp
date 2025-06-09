@@ -264,9 +264,20 @@ BarSettingsComponent::BarSettingsCanvas::BarSettingsPanel::BarSettingsPanel(Sequ
     loopCountLabel.attachToComponent(&loopCountCombo, false);
     addChildComponent(loopCountLabel); // 最初は非表示
     
+    // リハーサルマーク入力欄
+    rehearsalMarkEditor.setMultiLine(false);
+    rehearsalMarkEditor.setReturnKeyStartsNewLine(false);
+    rehearsalMarkEditor.setTextToShowWhenEmpty("Rehearsal Mark", juce::Colours::grey);
+    rehearsalMarkEditor.addListener(this);
+    addAndMakeVisible(rehearsalMarkEditor);
+    
+    rehearsalMarkLabel.setText("Rehearsal", juce::dontSendNotification);
+    rehearsalMarkLabel.attachToComponent(&rehearsalMarkEditor, false);
+    addAndMakeVisible(rehearsalMarkLabel);
+    
     // 「Apply to All」ボタンの設定
     applyToAllButton.setLookAndFeel(&smallButtonLookAndFeel); // カスタムLookAndFeelを適用
-    applyToAllButton.setButtonText("Apply to All");
+    applyToAllButton.setButtonText(juce::String(juce::CharPointer_UTF8(">>")));
     applyToAllButton.setColour(juce::TextButton::buttonColourId, juce::Colours::green.darker(0.2f));
     applyToAllButton.setColour(juce::TextButton::textColourOffId, juce::Colours::white);
     applyToAllButton.setTooltip("Apply the current bar's settings to all subsequent bars");
@@ -289,6 +300,20 @@ void BarSettingsComponent::BarSettingsCanvas::BarSettingsPanel::paint(juce::Grap
     g.setColour(juce::Colours::white);
     g.setFont(14.0f);
     g.drawText("Bar " + juce::String(barIndex + 1), 10, 5, 100, rowHeight - 5, juce::Justification::topLeft, false);
+    
+    // 1行目にリハーサルマークを表示（Apply to Allボタンの左側）
+    juce::String currentRehearsalMark = getCurrentRehearsalMark();
+    if (currentRehearsalMark.isNotEmpty())
+    {
+        g.setColour(juce::Colours::yellow);
+        g.setFont(15.0f);
+        int titleLabelWidth = 100;
+        int rehearsalMarkDisplayWidth = 100;
+        int adjustment = -50;
+        int spacing = 15;
+        int rehearsalMarkX = titleLabelWidth + spacing + adjustment;
+        g.drawText("[" + currentRehearsalMark + "]", rehearsalMarkX, 5, rehearsalMarkDisplayWidth, rowHeight - 5, juce::Justification::topLeft);
+    }
     
     // 4行目にループ回数表示（ループマーカーがある場合のみ）
     if (grid->hasLoopMarker(barIndex) && maxLoopIterations > 0)
@@ -350,10 +375,14 @@ void BarSettingsComponent::BarSettingsCanvas::BarSettingsPanel::resized()
     
     subdivisionCombo.setBounds(secondRow.getX() + xPos, secondRow.getY(), controlWidth, secondRow.getHeight() - 12);
     
-    // 1行目に「Apply to All」ボタンを配置（小節番号の右側）- ボタンサイズをより小さく
-    int applyButtonWidth = 80; // 適切な幅に調整
+    // 1行目に「Apply to All」ボタンを配置 - リハーサルマーク表示の右側に配置
+    int applyButtonWidth = 40;
     int titleLabelWidth = 100;
-    applyToAllButton.setBounds(firstRow.getX() + titleLabelWidth + spacing, firstRow.getY() + 2, 
+    int adjustment = -50;
+    int rehearsalMarkDisplayWidth = 100; // リハーサルマーク表示領域の幅
+    int applyButtonX = titleLabelWidth + spacing + rehearsalMarkDisplayWidth + spacing + adjustment;
+    
+    applyToAllButton.setBounds(firstRow.getX() + applyButtonX, firstRow.getY() + 2, 
                               applyButtonWidth, firstRow.getHeight() - 16);
     
     // 3行目: Doの関係性コンボボックス
@@ -366,10 +395,15 @@ void BarSettingsComponent::BarSettingsCanvas::BarSettingsPanel::resized()
     actualPitchLabel.setBounds(thirdRow.getX() + leftMargin + doRelationWidth + spacing, thirdRow.getY(), 
                               labelWidth, thirdRow.getHeight() - 12);
     
-    // 4行目: ループカウント設定
+    // 4行目: リハーサルマーク入力欄（左側）
+    int rehearsalMarkWidth = 80;
+    rehearsalMarkEditor.setBounds(fourthRow.getX() + leftMargin, fourthRow.getY(), rehearsalMarkWidth, fourthRow.getHeight() - 12);
+    
+    // 4行目: ループカウント設定（リハーサルマークの右側）
     if (grid->hasLoopMarker(barIndex))
     {
-        loopCountCombo.setBounds(fourthRow.getX() + leftMargin, fourthRow.getY(), controlWidth, fourthRow.getHeight() - 12);
+        int loopCountX = leftMargin + rehearsalMarkWidth + spacing;
+        loopCountCombo.setBounds(fourthRow.getX() + loopCountX, fourthRow.getY(), controlWidth, fourthRow.getHeight() - 12);
     }
 }
 
@@ -421,6 +455,9 @@ void BarSettingsComponent::BarSettingsCanvas::BarSettingsPanel::updateSettings()
     
     // ループマーカーの状態を更新
     updateLoopCountVisibility();
+    
+    // リハーサルマークを設定
+    rehearsalMarkEditor.setText(barProperty.rehearsalMark, juce::dontSendNotification);
     
     isUpdating = false;
 }
@@ -519,6 +556,7 @@ BarProperties BarSettingsComponent::BarSettingsCanvas::BarSettingsPanel::getBarP
     int num = numeratorCombo.getSelectedId();
     int subdiv = subdivisionCombo.getSelectedId();
     int doRelationId = doRelationCombo.getSelectedId();
+    juce::String rehearsalMark = rehearsalMarkEditor.getText();
     
     // 現在の小節のbasePitchを取得（直接変更しない）
     int basePitch = grid->getBasePitch(barIndex);
@@ -547,7 +585,7 @@ BarProperties BarSettingsComponent::BarSettingsCanvas::BarSettingsPanel::getBarP
             break;
     }
     
-    return BarProperties(denom, num, subdiv, basePitch, doRelationId);
+    return BarProperties(denom, num, subdiv, basePitch, doRelationId, rehearsalMark);
 }
 
 void BarSettingsComponent::BarSettingsCanvas::BarSettingsPanel::comboBoxChanged(juce::ComboBox* comboBox)
@@ -699,4 +737,67 @@ void BarSettingsComponent::BarSettingsCanvas::BarSettingsPanel::updateLoopIterat
 BarSettingsComponent::BarSettingsCanvas::BarSettingsPanel::~BarSettingsPanel()
 {
     applyToAllButton.setLookAndFeel(nullptr);
+}
+
+// TextEditor::Listener methods
+void BarSettingsComponent::BarSettingsCanvas::BarSettingsPanel::textEditorTextChanged(juce::TextEditor& editor)
+{
+    if (isUpdating)
+        return;
+    
+    if (&editor == &rehearsalMarkEditor)
+    {
+        // リハーサルマークが変更された場合
+        BarProperties barProperty = getBarProperties();
+        grid->setBarProperties(barIndex, barProperty);
+        
+        // MainComponentに変更を通知
+        if (mainComponent != nullptr)
+        {
+            mainComponent->onBarSettingsChanged(barIndex);
+        }
+        
+        // 再描画（リハーサルマーク表示の更新）
+        repaint();
+        
+        // 後続の小節のリハーサルマーク表示も更新
+        BarSettingsCanvas* parentCanvas = dynamic_cast<BarSettingsCanvas*>(getParentComponent());
+        if (parentCanvas != nullptr)
+        {
+            for (int i = barIndex + 1; i < parentCanvas->panels.size(); ++i)
+            {
+                parentCanvas->panels[i]->repaint();
+            }
+        }
+    }
+}
+
+void BarSettingsComponent::BarSettingsCanvas::BarSettingsPanel::textEditorReturnKeyPressed(juce::TextEditor& editor)
+{
+    if (&editor == &rehearsalMarkEditor)
+    {
+        // Enterキーが押されたときにフォーカスを失う
+        editor.giveAwayKeyboardFocus();
+    }
+}
+
+void BarSettingsComponent::BarSettingsCanvas::BarSettingsPanel::textEditorFocusLost(juce::TextEditor& editor)
+{
+    // フォーカスが失われたときの処理（特に追加の処理は不要）
+}
+
+// 現在の小節に適用されるリハーサルマークを取得（継承を考慮）
+juce::String BarSettingsComponent::BarSettingsCanvas::BarSettingsPanel::getCurrentRehearsalMark() const
+{
+    // 現在の小節から前方に向かって、最初に見つかったリハーサルマークを返す
+    for (int i = barIndex; i >= 0; --i)
+    {
+        BarProperties barProperty = grid->getBarProperties(i);
+        if (barProperty.rehearsalMark.isNotEmpty())
+        {
+            return barProperty.rehearsalMark;
+        }
+    }
+    
+    return ""; // リハーサルマークが見つからない場合は空文字列
 } 

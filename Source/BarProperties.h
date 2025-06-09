@@ -22,13 +22,15 @@ struct BarProperties
     int subdivisions;                      // Number of subdivisions per beat (1-16)
     int basePitch;                         // Base pitch for 'Do' (0=C, 1=C#/Db, ... 11=B)
     int doRelationId;                      // ID representing relation to global Do (1-12 for combobox)
+    juce::String rehearsalMark;            // Rehearsal mark text (empty means no mark)
 
     BarProperties(TimeSignatureDenominator denom = TimeSignatureDenominator::QUARTER_NOTE,
                  int num = 4,
                  int subdiv = 4,
                  int base = 0,
-                 int relation = 1)  // Default relation is 'orig' (no transposition)
-        : denominator(denom), numerator(num), subdivisions(subdiv), basePitch(base), doRelationId(relation)
+                 int relation = 1,  // Default relation is 'orig' (no transposition)
+                 const juce::String& rehearsal = "")  // Default no rehearsal mark
+        : denominator(denom), numerator(num), subdivisions(subdiv), basePitch(base), doRelationId(relation), rehearsalMark(rehearsal)
     {
         jassert(subdiv >= 1 && subdiv <= 16);    // Subdivision must be between 1-16
         jassert(base >= 0 && base <= 11);        // Base pitch must be between 0-11 (C-B)

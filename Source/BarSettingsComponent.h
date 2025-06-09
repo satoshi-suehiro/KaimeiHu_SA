@@ -63,7 +63,8 @@ public:
         
         // Bar settings panel class - UI for each bar's settings
         class BarSettingsPanel : public juce::Component,
-                                public juce::ComboBox::Listener
+                                public juce::ComboBox::Listener,
+                                public juce::TextEditor::Listener
         {
         public:
             BarSettingsPanel(SequencerGrid* grid, MainComponent* mainComp, int barIndex);
@@ -84,10 +85,18 @@ public:
             // Apply current settings to all subsequent bars
             void applySettingsToAllSubsequentBars();
             
+            // Get the rehearsal mark for this bar (considering inheritance from previous bars)
+            juce::String getCurrentRehearsalMark() const;
+            
             int getBarIndex() const { return barIndex; }
         
             // ComboBox::Listener
             void comboBoxChanged(juce::ComboBox* comboBox) override;
+            
+            // TextEditor::Listener
+            void textEditorTextChanged(juce::TextEditor& editor) override;
+            void textEditorReturnKeyPressed(juce::TextEditor& editor) override;
+            void textEditorFocusLost(juce::TextEditor& editor) override;
             
             SequencerGrid* grid;
             MainComponent* mainComponent;
@@ -98,12 +107,14 @@ public:
             juce::ComboBox subdivisionCombo;    // Division count (1-16)
             juce::ComboBox doRelationCombo;     // Do relation to global base pitch
             juce::ComboBox loopCountCombo;      // Loop count (0-64)
+            juce::TextEditor rehearsalMarkEditor; // Rehearsal mark text input
             juce::Label numeratorLabel;
             juce::Label denominatorLabel;
             juce::Label subdivisionLabel;
             juce::Label doRelationLabel;
             juce::Label actualPitchLabel;       // 実際の計算されたbasePitchを表示
             juce::Label loopCountLabel;
+            juce::Label rehearsalMarkLabel;     // Rehearsal mark label
             
             // 「Apply to All」ボタン - 後続の小節に設定を適用
             juce::TextButton applyToAllButton;
