@@ -8,6 +8,7 @@
 #include "PitchIndicator.h"
 #include "ChannelSettingsComponent.h"
 #include "ChordRegistrationComponent.h"
+#include "SheetMusicWindow.h"
 
 class SequencerGrid;  // 前方宣言を追加
 
@@ -48,6 +49,9 @@ public:
     // 全体のbasePitchを取得する関数
     int getGlobalBasePitch() const { return globalBasePitch; }
 
+    // テンポを取得する関数
+    double getTempo() const { return tempo; }
+
     // ロック状態の取得
     bool isLocked() const { return isEditingLocked; }
 
@@ -76,6 +80,7 @@ private:
     juce::TextButton autoRestartButton;  // 曲の最後で自動的に最初から再生するボタン
     juce::TextButton clearLoopMarkersButton;  // ループマーカーをクリアするボタン
     juce::TextButton lockButton;        // 編集ロックボタン
+    juce::TextButton sheetMusicButton;  // 楽譜ボタン
     juce::ComboBox midiDeviceBox;
     std::unique_ptr<juce::MidiOutput> midiOutput;
     double tempo = 120.0;
@@ -102,6 +107,9 @@ private:
 
     // ロック状態管理
     bool isEditingLocked = false;
+    
+    // 楽譜ウィンドウ
+    std::unique_ptr<SheetMusicWindow> sheetMusicWindow;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MainComponent)
 };

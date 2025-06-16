@@ -51,6 +51,8 @@ target_sources(KaimeiHu
         Source/ChannelProperties.h
         Source/ChannelSettingsComponent.h
         Source/ChannelSettingsComponent.cpp
+        Source/SheetMusicWindow.h
+        Source/SheetMusicWindow.cpp
 )
 
 target_compile_definitions(KaimeiHu

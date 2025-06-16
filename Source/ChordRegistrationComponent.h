@@ -55,7 +55,7 @@ struct Chord {
         
         // Base + BaseChord3&7
         if (base.isNotEmpty() || baseChord3and7.isNotEmpty()) {
-            result += " on " + base;
+            result += " / " + base;
             if (baseChord3and7.isNotEmpty()) {
                 result += " " + baseChord3and7;
             }
@@ -174,6 +174,9 @@ public:
     
     // コード重複処理メソッド
     void removeOverlappingChords(int startTick, int endTick, int row);
+    
+    // コード検索メソッド（public）
+    Chord* getChordAt(int tick, int row);
     
     // グリッドサイズ更新
     void updateGridSize();

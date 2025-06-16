@@ -127,6 +127,13 @@ MainComponent::MainComponent()
     lockButton.setTooltip("Lock editing operations - only test play, playhead setting, and playback control remain available");
     addAndMakeVisible(lockButton);
 
+    // 楽譜ボタンの設定
+    sheetMusicButton.setButtonText("Sheet Music");
+    sheetMusicButton.setColour(juce::TextButton::buttonColourId, juce::Colours::lightcyan);
+    sheetMusicButton.setColour(juce::TextButton::textColourOffId, juce::Colours::black);
+    sheetMusicButton.setTooltip("Open sheet music window with KaimeiHu notation");
+    addAndMakeVisible(sheetMusicButton);
+
     // キーボードイベントの登録
     setWantsKeyboardFocus(true);
     addKeyListener(sequencerGrid.get());
@@ -298,6 +305,20 @@ MainComponent::MainComponent()
         }
         // ロック状態変更時にグリッドを再描画してロックオーバーレイを更新
         sequencerGrid->repaint();
+    };
+
+    // 楽譜ボタンのイベントハンドラ
+    sheetMusicButton.onClick = [this]
+    {
+        if (sheetMusicWindow == nullptr)
+        {
+            sheetMusicWindow = std::make_unique<SheetMusicWindow>(this, sequencerGrid.get(), chordRegistration.get());
+        }
+        else
+        {
+            sheetMusicWindow->setVisible(true);
+            sheetMusicWindow->toFront(true);
+        }
     };
 
     // チャンネル設定コンポーネントを初期化
@@ -500,7 +521,7 @@ void MainComponent::resized()
     auto topArea2 = area.removeFromTop(30);
     // auto topArea3 = area.removeFromTop(30); // 削除: 不要になったエリア
 
-    // 1行目: テンポスライダー、再生ボタン、自動リスタートボタン、ループマーカークリアボタン、ロックボタン、MIDIデバイス
+    // 1行目: テンポスライダー、再生ボタン、自動リスタートボタン、ループマーカークリアボタン、ロックボタン、MIDIデバイス、Sheet Music
     auto tempoArea = topArea.removeFromLeft(200);
     tempoSlider.setBounds(tempoArea.withTrimmedLeft(50));
     
@@ -514,6 +535,7 @@ void MainComponent::resized()
     clearLoopMarkersButton.setBounds(topArea.removeFromLeft(150).reduced(5));
     lockButton.setBounds(topArea.removeFromLeft(80).reduced(5));
     midiDeviceBox.setBounds(topArea.removeFromLeft(200).reduced(5));
+    sheetMusicButton.setBounds(topArea.removeFromLeft(100).reduced(5));
     
     // 2行目: 小節スライダー、ズームコントロール、全体のDo設定
     auto barsArea = topArea2.removeFromLeft(200);

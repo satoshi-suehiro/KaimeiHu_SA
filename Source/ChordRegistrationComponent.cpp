@@ -1161,12 +1161,20 @@ void ChordRegistrationComponent::openChordSettingsWindow(Chord& chord)
 
 Chord* ChordRegistrationComponent::findChordAt(int tick, int row)
 {
-    for (auto& chord : chords) {
-        if (chord.row == row && tick >= chord.startTick && tick <= chord.endTick) {
+    for (auto& chord : chords)
+    {
+        if (chord.row == row && tick >= chord.startTick && tick < chord.endTick)
+        {
             return &chord;
         }
     }
     return nullptr;
+}
+
+// Public wrapper for findChordAt
+Chord* ChordRegistrationComponent::getChordAt(int tick, int row)
+{
+    return findChordAt(tick, row);
 }
 
 // コード伸張機能のメソッド実装

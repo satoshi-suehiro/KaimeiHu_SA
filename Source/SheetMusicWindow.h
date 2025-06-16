@@ -1,0 +1,191 @@
+#pragma once
+
+#include <juce_gui_extra/juce_gui_extra.h>
+
+class MainComponent;
+class SequencerGrid;
+class ChordRegistrationComponent;
+
+// 楽譜ウィンドウクラス
+class SheetMusicWindow : public juce::DocumentWindow
+{
+public:
+    SheetMusicWindow(MainComponent* mainComp, SequencerGrid* sequencer, ChordRegistrationComponent* chordReg);
+    ~SheetMusicWindow() override;
+    
+    void closeButtonPressed() override;
+
+private:
+    class ContentComponent : public juce::Component,
+                            private juce::Timer
+    {
+    public:
+        ContentComponent(MainComponent* mainComp, SequencerGrid* sequencer, ChordRegistrationComponent* chordReg);
+        ~ContentComponent() override;
+        
+        void paint(juce::Graphics& g) override;
+        void resized() override;
+        
+        // タイマーコールバック
+        void timerCallback() override;
+        
+    private:
+        // タブコンポーネント
+        juce::TabbedComponent tabbedComponent;
+        
+        // 各タブのコンテンツコンポーネント
+        class OverviewSheetComponent;
+        class ChordMelodySheetComponent;
+        class CompleteSheetComponent;
+        
+        std::unique_ptr<OverviewSheetComponent> overviewSheet;
+        std::unique_ptr<ChordMelodySheetComponent> chordMelodySheet;
+        std::unique_ptr<CompleteSheetComponent> completeSheet;
+        
+        // 参照（nullチェックを行う）
+        MainComponent* mainComponent;
+        SequencerGrid* sequencerGrid;
+        ChordRegistrationComponent* chordRegistration;
+    };
+    
+    std::unique_ptr<ContentComponent> content;
+    
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SheetMusicWindow)
+};
+
+// 全体構成楽譜コンポーネント
+class SheetMusicWindow::ContentComponent::OverviewSheetComponent : public juce::Component,
+                                                                  private juce::Timer
+{
+public:
+    OverviewSheetComponent(MainComponent* mainComp, SequencerGrid* sequencer, ChordRegistrationComponent* chordReg);
+    ~OverviewSheetComponent() override;
+    
+    void paint(juce::Graphics& g) override;
+    void resized() override;
+    void mouseDown(const juce::MouseEvent& event) override;
+    
+    // タイマーコールバック
+    void timerCallback() override;
+    
+    // レイアウト更新メソッド（外部からアクセス可能）
+    void updateMeasureLayout();
+    
+private:
+    // 小節ボックス情報構造体
+    struct MeasureBox
+    {
+        int measureIndex;
+        juce::Rectangle<int> bounds;
+        juce::String rehearsalMark;
+        bool isFirstInRehearsalSection;
+        bool hasTimeSignatureChange;
+        bool hasDoRelationChange;
+        bool hasLoopMarker;
+        int loopCount;
+        juce::String timeSignature;
+        juce::String doRelation;
+        std::vector<juce::String> chordNames;  // 各拍のコード名
+        std::vector<juce::Rectangle<int>> chordBounds;  // 各コードの描画範囲
+    };
+    
+    // リハーサルセクション情報構造体
+    struct RehearsalSection
+    {
+        juce::String markName;
+        std::vector<MeasureBox> measures;
+        juce::Rectangle<int> bounds;
+        int startMeasure;
+        int endMeasure;
+    };
+    
+    MainComponent* mainComponent;
+    SequencerGrid* sequencerGrid;
+    ChordRegistrationComponent* chordRegistration;
+    
+    // UI コントロール
+    juce::ComboBox measuresPerRowCombo;
+    juce::Label measuresPerRowLabel;
+    
+    // レイアウト設定
+    int measuresPerRow = 4;
+    int measureBoxHeight = 80;
+    int measureBoxMargin = 10;
+    int rehearsalMarkHeight = 30;
+    
+    // 行ベースレイアウト定数
+    static constexpr int ROW_HEIGHT = 120;           // 1行の高さ
+    static constexpr int DO_RELATION_HEIGHT = 20;    // DoRelation表示エリアの高さ
+    static constexpr int REHEARSAL_OFFSET = 5;       // リハーサルマーク表示のオフセット
+    
+    // データ
+    std::vector<RehearsalSection> rehearsalSections;
+    int currentPlayingMeasure = -1;
+    
+    // メソッド
+    void calculateMeasureBoxes();
+    void drawRehearsalSection(juce::Graphics& g, const RehearsalSection& section);
+    void drawDoRelationForSection(juce::Graphics& g, const RehearsalSection& section);
+    void drawMeasureBox(juce::Graphics& g, const MeasureBox& measure);
+    void drawMeasureNumber(juce::Graphics& g, const MeasureBox& measure);
+    void drawTimeSignature(juce::Graphics& g, const MeasureBox& measure);
+    void drawLoopMarker(juce::Graphics& g, const MeasureBox& measure);
+    void drawChords(juce::Graphics& g, const MeasureBox& measure);
+    
+    // コード分析
+    void analyzeChordsForMeasure(MeasureBox& measure);
+    juce::String getDominantChordForBeat(int measureIndex, int beatIndex);
+    
+    // インタラクション
+    MeasureBox* findMeasureBoxAt(juce::Point<int> position);
+    void jumpToMeasure(int measureIndex);
+    
+    // 現在の再生位置を取得
+    void updateCurrentPlayingMeasure();
+    
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(OverviewSheetComponent)
+};
+
+// コード+メロディ楽譜コンポーネント
+class SheetMusicWindow::ContentComponent::ChordMelodySheetComponent : public juce::Component,
+                                                                     private juce::Timer
+{
+public:
+    ChordMelodySheetComponent(MainComponent* mainComp, SequencerGrid* sequencer, ChordRegistrationComponent* chordReg);
+    ~ChordMelodySheetComponent() override;
+    
+    void paint(juce::Graphics& g) override;
+    void resized() override;
+    
+    // タイマーコールバック
+    void timerCallback() override;
+    
+private:
+    MainComponent* mainComponent;
+    SequencerGrid* sequencerGrid;
+    ChordRegistrationComponent* chordRegistration;
+    
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ChordMelodySheetComponent)
+};
+
+// 完全版楽譜コンポーネント
+class SheetMusicWindow::ContentComponent::CompleteSheetComponent : public juce::Component,
+                                                                  private juce::Timer
+{
+public:
+    CompleteSheetComponent(MainComponent* mainComp, SequencerGrid* sequencer, ChordRegistrationComponent* chordReg);
+    ~CompleteSheetComponent() override;
+    
+    void paint(juce::Graphics& g) override;
+    void resized() override;
+    
+    // タイマーコールバック
+    void timerCallback() override;
+    
+private:
+    MainComponent* mainComponent;
+    SequencerGrid* sequencerGrid;
+    ChordRegistrationComponent* chordRegistration;
+    
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(CompleteSheetComponent)
+}; 

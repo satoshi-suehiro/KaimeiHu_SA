@@ -1,0 +1,895 @@
+#include "SheetMusicWindow.h"
+#include "MainComponent.h"
+#include "SequencerGrid.h"
+#include "ChordRegistrationComponent.h"
+
+//==============================================================================
+// SheetMusicWindow の実装
+//==============================================================================
+
+SheetMusicWindow::SheetMusicWindow(MainComponent* mainComp, SequencerGrid* sequencer, ChordRegistrationComponent* chordReg)
+    : DocumentWindow("KaimeiHu Sheet Music", juce::Colours::lightgrey, DocumentWindow::allButtons)
+{
+    content = std::make_unique<ContentComponent>(mainComp, sequencer, chordReg);
+    setContentOwned(content.get(), false);
+    
+    setSize(1200, 800);
+    setResizable(true, true);
+    
+    // 画面中央に配置
+    centreWithSize(getWidth(), getHeight());
+    setVisible(true);
+}
+
+SheetMusicWindow::~SheetMusicWindow()
+{
+}
+
+void SheetMusicWindow::closeButtonPressed()
+{
+    setVisible(false);
+}
+
+//==============================================================================
+// ContentComponent の実装
+//==============================================================================
+
+SheetMusicWindow::ContentComponent::ContentComponent(MainComponent* mainComp, SequencerGrid* sequencer, ChordRegistrationComponent* chordReg)
+    : mainComponent(mainComp), sequencerGrid(sequencer), chordRegistration(chordReg),
+      tabbedComponent(juce::TabbedButtonBar::TabsAtTop)
+{
+    // 各タブのコンテンツコンポーネントを作成
+    overviewSheet = std::make_unique<OverviewSheetComponent>(mainComp, sequencer, chordReg);
+    chordMelodySheet = std::make_unique<ChordMelodySheetComponent>(mainComp, sequencer, chordReg);
+    completeSheet = std::make_unique<CompleteSheetComponent>(mainComp, sequencer, chordReg);
+    
+    // タブを追加
+    tabbedComponent.addTab("Overview", juce::Colours::lightblue, overviewSheet.get(), false);
+    tabbedComponent.addTab("Chord + Melody", juce::Colours::lightgreen, chordMelodySheet.get(), false);
+    tabbedComponent.addTab("Complete", juce::Colours::lightyellow, completeSheet.get(), false);
+    
+    // タブの高さを設定
+    tabbedComponent.setTabBarDepth(40);
+    
+    addAndMakeVisible(tabbedComponent);
+    
+    // タイマーを開始（500ms間隔で更新）
+    startTimer(500);
+}
+
+SheetMusicWindow::ContentComponent::~ContentComponent()
+{
+    stopTimer();
+}
+
+void SheetMusicWindow::ContentComponent::paint(juce::Graphics& g)
+{
+    g.fillAll(juce::Colours::white);
+    
+    // 共通楽曲情報の描画
+    auto bounds = getLocalBounds();
+    auto headerArea = bounds.removeFromTop(180); // ヘッダーエリア
+    
+    // タイトル
+    g.setColour(juce::Colours::black);
+    g.setFont(28.0f);
+    auto titleArea = headerArea.removeFromTop(40);
+    g.drawText("Title", titleArea, juce::Justification::centred);
+    
+    // アーティスト/作曲者
+    g.setFont(18.0f);
+    g.setColour(juce::Colours::darkgrey);
+    auto artistArea = headerArea.removeFromTop(30);
+    g.drawText("Artist", artistArea, juce::Justification::centred);
+    
+    // 説明文エリア（現在は空）
+    auto descriptionArea = headerArea.removeFromTop(30);
+    g.setFont(14.0f);
+    g.drawText("", descriptionArea, juce::Justification::centred);
+    
+    // 楽曲情報（Tempo, Bars, Global Do）を一つのテキストとして表示
+    g.setFont(16.0f);
+    g.setColour(juce::Colours::black);
+    auto infoArea = headerArea.removeFromTop(60);
+    
+    if (mainComponent != nullptr)
+    {
+        static const char* noteNames[] = { "C", "C#/Db", "D", "D#/Eb", "E", "F", "F#/Gb", "G", "G#/Ab", "A", "A#/Bb", "B" };
+        int globalBasePitch = mainComponent->getGlobalBasePitch();
+        
+        juce::String infoText = "Tempo: " + juce::String((int)mainComponent->getTempo()) + 
+                               ",   Bars: " + juce::String(sequencerGrid->getNumBars()) +
+                               ",   Global Do: " + juce::String(noteNames[globalBasePitch]);
+        
+        g.drawText(infoText, infoArea, juce::Justification::centred);
+    }
+    
+    // 区切り線
+    g.setColour(juce::Colours::lightgrey);
+    g.drawHorizontalLine(180, 0, getWidth());
+}
+
+void SheetMusicWindow::ContentComponent::resized()
+{
+    auto area = getLocalBounds();
+    
+    // 共通ヘッダー分を除く
+    area.removeFromTop(180);
+    
+    // タブコンポーネントを配置
+    tabbedComponent.setBounds(area);
+}
+
+void SheetMusicWindow::ContentComponent::timerCallback()
+{
+    // 定期的に全てを再描画（変更検知は行わない）
+    repaint();
+    
+    // 現在表示されているタブのコンテンツも再描画
+    int currentTabIndex = tabbedComponent.getCurrentTabIndex();
+    if (auto* currentTabContent = tabbedComponent.getTabContentComponent(currentTabIndex))
+    {
+        currentTabContent->repaint();
+    }
+}
+
+//==============================================================================
+// OverviewSheetComponent の実装
+//==============================================================================
+
+SheetMusicWindow::ContentComponent::OverviewSheetComponent::OverviewSheetComponent(MainComponent* mainComp, SequencerGrid* sequencer, ChordRegistrationComponent* chordReg)
+    : mainComponent(mainComp), sequencerGrid(sequencer), chordRegistration(chordReg)
+{
+    // 1行あたりの小節数選択コンボボックス
+    measuresPerRowCombo.addItem("1", 1);
+    measuresPerRowCombo.addItem("2", 2);
+    measuresPerRowCombo.addItem("3", 3);
+    measuresPerRowCombo.addItem("4", 4);
+    measuresPerRowCombo.addItem("6", 6);
+    measuresPerRowCombo.addItem("8", 8);
+    measuresPerRowCombo.setSelectedId(4, juce::dontSendNotification); // デフォルト4
+    measuresPerRowCombo.onChange = [this]() {
+        measuresPerRow = measuresPerRowCombo.getSelectedId();
+        updateMeasureLayout();
+        repaint();
+    };
+    addAndMakeVisible(measuresPerRowCombo);
+    
+    measuresPerRowLabel.setText("BarsPerRow:", juce::dontSendNotification);
+    measuresPerRowLabel.setColour(juce::Label::textColourId, juce::Colours::black);
+    addAndMakeVisible(measuresPerRowLabel);
+    
+    // 初期レイアウト計算
+    updateMeasureLayout();
+    
+    // タイマーを開始（500ms間隔で更新チェック）
+    startTimer(500);
+}
+
+SheetMusicWindow::ContentComponent::OverviewSheetComponent::~OverviewSheetComponent()
+{
+    stopTimer();
+}
+
+void SheetMusicWindow::ContentComponent::OverviewSheetComponent::timerCallback()
+{
+    // 定期的にレイアウトを更新して再描画
+    updateMeasureLayout();
+    repaint();
+}
+
+void SheetMusicWindow::ContentComponent::OverviewSheetComponent::resized()
+{
+    auto area = getLocalBounds();
+    
+    // 上部のUI設定エリア（高さ40px、背景色付き）
+    auto uiArea = area.removeFromTop(40);
+    
+    // UI設定エリアの左側にコントロールを配置
+    auto controlsArea = uiArea.withTrimmedLeft(10).withTrimmedRight(10).withTrimmedTop(5).withTrimmedBottom(5);
+    
+    // BarsPerRowラベルとコンボボックスを配置
+    measuresPerRowLabel.setBounds(controlsArea.removeFromLeft(80));
+    measuresPerRowCombo.setBounds(controlsArea.removeFromLeft(60).withTrimmedLeft(5));
+    
+    // 将来の設定項目用のスペースを確保
+    // controlsArea.removeFromLeft(20); // スペーサー
+    // 他の設定項目をここに追加可能
+    
+    // レイアウトを再計算
+    updateMeasureLayout();
+}
+
+void SheetMusicWindow::ContentComponent::OverviewSheetComponent::updateMeasureLayout()
+{
+    if (!mainComponent || !sequencerGrid)
+        return;
+        
+    calculateMeasureBoxes();
+}
+
+void SheetMusicWindow::ContentComponent::OverviewSheetComponent::calculateMeasureBoxes()
+{
+    rehearsalSections.clear();
+    
+    int numBars = sequencerGrid->getNumBars();
+    if (numBars == 0)
+        return;
+    
+    // 利用可能な描画領域を計算
+    auto drawingArea = getLocalBounds().withTrimmedTop(50); // UI設定エリア(40px) + マージン(10px)
+    int availableWidth = drawingArea.getWidth() - (measureBoxMargin * 2);
+    int measureBoxWidth = (availableWidth - (measuresPerRow - 1) * 5) / measuresPerRow; // 5pxは小節間の隙間
+    
+    // 行ベース管理
+    int currentRow = 0;
+    
+    // リハーサルマークでグループ化
+    RehearsalSection currentSection;
+    bool isFirstSection = true;
+    
+    for (int i = 0; i < numBars; ++i)
+    {
+        auto barProps = sequencerGrid->getBarProperties(i);
+        juce::String rehearsalMark = barProps.rehearsalMark;
+        
+        // 前の小節のrehearsalMarkと比較して新しいセクションが必要かチェック
+        bool needNewSection = false;
+        if (isFirstSection)
+        {
+            needNewSection = true;
+            isFirstSection = false;
+        }
+        else
+        {
+            auto prevBarProps = sequencerGrid->getBarProperties(i - 1);
+            needNewSection = (rehearsalMark != prevBarProps.rehearsalMark);
+        }
+        
+        if (needNewSection)
+        {
+            // 前のセクションを保存
+            if (!currentSection.measures.empty())
+            {
+                rehearsalSections.push_back(currentSection);
+            }
+            
+            // 新しいセクション開始
+            currentSection = RehearsalSection();
+            currentSection.markName = rehearsalMark.isEmpty() ? "" : rehearsalMark;
+            currentSection.startMeasure = i;
+            
+            // リハーサルマークがある場合は行を進める
+            if (!rehearsalMark.isEmpty())
+            {
+                currentRow++; // リハーサルマーク用の行
+                
+                // リハーサルマークの描画位置を設定
+                int currentY = drawingArea.getY() + currentRow * ROW_HEIGHT;
+                currentSection.bounds = juce::Rectangle<int>(
+                    measureBoxMargin, 
+                    currentY + REHEARSAL_OFFSET, 
+                    availableWidth, 
+                    rehearsalMarkHeight
+                );
+                
+                currentRow++; // リハーサルマーク後の改行
+            }
+        }
+        
+        // 小節ボックスを作成
+        MeasureBox measureBox;
+        measureBox.measureIndex = i;
+        measureBox.rehearsalMark = rehearsalMark;
+        measureBox.isFirstInRehearsalSection = (i == currentSection.startMeasure);
+        
+        // 前の小節との変化をチェック
+        if (i == 0)
+        {
+            measureBox.hasTimeSignatureChange = true;
+            measureBox.hasDoRelationChange = true;
+        }
+        else
+        {
+            auto prevBarProps = sequencerGrid->getBarProperties(i - 1);
+            measureBox.hasTimeSignatureChange = (barProps.numerator != prevBarProps.numerator || 
+                                               barProps.denominator != prevBarProps.denominator);
+            measureBox.hasDoRelationChange = (barProps.doRelationId != prevBarProps.doRelationId);
+        }
+        
+        // 拍子情報
+        if (measureBox.hasTimeSignatureChange)
+        {
+            measureBox.timeSignature = juce::String(barProps.numerator) + "/" + 
+                                     juce::String(static_cast<int>(barProps.denominator));
+        }
+        
+        // DoRelation情報
+        if (measureBox.hasDoRelationChange)
+        {
+            static const char* relationNames[] = {
+                "orig",
+                "+#1 (+b11)",
+                "+#2 (+b10)",
+                "+#3 (+b9)",
+                "+#4 (+b8)",
+                "+#5 (+b7)",
+                "+b6 (+#6)",
+                "+b5 (+#7)",
+                "+b4 (+#8)",
+                "+b3 (+#9)",
+                "+b2 (+#10)",
+                "+b1 (+#11)",
+            };
+            if (barProps.doRelationId >= 1 && barProps.doRelationId <= 12)
+            {
+                measureBox.doRelation = relationNames[barProps.doRelationId - 1];
+            }
+        }
+        
+        // ループマーカー情報
+        measureBox.hasLoopMarker = sequencerGrid->hasLoopMarker(i);
+        if (measureBox.hasLoopMarker)
+        {
+            measureBox.loopCount = sequencerGrid->getLoopMarkerCount(i);
+        }
+        
+        // 現在のセクション内での小節位置を計算
+        int measureIndexInSection = currentSection.measures.size();
+        int colInRow = measureIndexInSection % measuresPerRow;
+        
+        // 4小節ごとに改行
+        if (colInRow == 0 && measureIndexInSection > 0)
+        {
+            currentRow++;
+        }
+        
+        // 小節ボックスの位置を計算
+        int currentY = drawingArea.getY() + currentRow * ROW_HEIGHT;
+        int measureX = measureBoxMargin + colInRow * (measureBoxWidth + 5);
+        int measureY = currentY + DO_RELATION_HEIGHT; // DoRelation表示エリアの下に配置
+        
+        measureBox.bounds = juce::Rectangle<int>(measureX, measureY, measureBoxWidth, measureBoxHeight);
+        
+        // コード分析
+        analyzeChordsForMeasure(measureBox);
+        
+        currentSection.measures.push_back(measureBox);
+        currentSection.endMeasure = i;
+    }
+    
+    // 最後のセクションを保存
+    if (!currentSection.measures.empty())
+    {
+        // セクションの境界を更新（リハーサルマークがない場合は最初の小節から）
+        if (currentSection.markName.isEmpty())
+        {
+            auto firstMeasure = currentSection.measures.front();
+            auto lastMeasure = currentSection.measures.back();
+            
+            currentSection.bounds = juce::Rectangle<int>(
+                measureBoxMargin, 
+                firstMeasure.bounds.getY() - DO_RELATION_HEIGHT, 
+                availableWidth, 
+                lastMeasure.bounds.getBottom() - (firstMeasure.bounds.getY() - DO_RELATION_HEIGHT) + 10
+            );
+        }
+        else
+        {
+            // リハーサルマークがある場合は既に設定済み、高さのみ調整
+            if (!currentSection.measures.empty())
+            {
+                auto lastMeasure = currentSection.measures.back();
+                currentSection.bounds.setHeight(
+                    lastMeasure.bounds.getBottom() - currentSection.bounds.getY() + 10
+                );
+            }
+        }
+        
+        rehearsalSections.push_back(currentSection);
+    }
+}
+
+void SheetMusicWindow::ContentComponent::OverviewSheetComponent::analyzeChordsForMeasure(MeasureBox& measure)
+{
+    if (!chordRegistration)
+        return;
+        
+    auto barProps = sequencerGrid->getBarProperties(measure.measureIndex);
+    int beatsPerBar = barProps.numerator;
+    
+    measure.chordNames.clear();
+    measure.chordBounds.clear();
+    
+    juce::String previousChord = "";
+    
+    for (int beat = 0; beat < beatsPerBar; ++beat)
+    {
+        juce::String dominantChord = getDominantChordForBeat(measure.measureIndex, beat);
+        
+        // 前の拍と同じコードの場合はスキップ
+        if (dominantChord == previousChord)
+        {
+            measure.chordNames.push_back(""); // 空文字列で表示しないことを示す
+        }
+        else
+        {
+            measure.chordNames.push_back(dominantChord);
+            previousChord = dominantChord;
+        }
+        
+        // コードの描画範囲を計算
+        int beatStartX = measure.bounds.getX() + (beat * measure.bounds.getWidth()) / beatsPerBar;
+        int beatEndX = measure.bounds.getX() + ((beat + 1) * measure.bounds.getWidth()) / beatsPerBar;
+        
+        // 後続の拍で同じコードが続く場合は範囲を拡張
+        int extendedEndX = beatEndX;
+        for (int nextBeat = beat + 1; nextBeat < beatsPerBar; ++nextBeat)
+        {
+            juce::String nextChord = getDominantChordForBeat(measure.measureIndex, nextBeat);
+            if (nextChord == dominantChord)
+            {
+                extendedEndX = measure.bounds.getX() + ((nextBeat + 1) * measure.bounds.getWidth()) / beatsPerBar;
+            }
+            else
+            {
+                break;
+            }
+        }
+        
+        measure.chordBounds.push_back(juce::Rectangle<int>(beatStartX, measure.bounds.getY() + 20, 
+                                                         extendedEndX - beatStartX, 20));
+    }
+}
+
+juce::String SheetMusicWindow::ContentComponent::OverviewSheetComponent::getDominantChordForBeat(int measureIndex, int beatIndex)
+{
+    if (!chordRegistration)
+        return "";
+    
+    auto barProps = sequencerGrid->getBarProperties(measureIndex);
+    int ticksPerBeat = barProps.getTicksPerBeat();
+    int measureStartTick = sequencerGrid->getTickPositionForBar(measureIndex);
+    int beatStartTick = measureStartTick + beatIndex * ticksPerBeat;
+    int beatEndTick = beatStartTick + ticksPerBeat;
+    
+    // メインコード行（row 0）のみを対象とする
+    auto* chord = chordRegistration->getChordAt(beatStartTick + ticksPerBeat / 2, 0); // 拍の中央で検索
+    
+    if (chord)
+    {
+        return chord->getDisplayString();
+    }
+    
+    return "";
+}
+
+void SheetMusicWindow::ContentComponent::OverviewSheetComponent::paint(juce::Graphics& g)
+{
+    // 背景を塗りつぶし
+    g.fillAll(juce::Colours::white);
+    
+    // UI設定エリアも白背景のまま（特別な背景色は不要）
+    // auto uiArea = getLocalBounds().removeFromTop(40);
+    // g.setColour(juce::Colours::lightgrey.withAlpha(0.3f));
+    // g.fillRect(uiArea);
+    
+    // UI設定エリアの境界線を描画
+    g.setColour(juce::Colours::grey);
+    g.drawLine(0, 40, getWidth(), 40, 1.0f);
+    
+    // 現在の再生位置を更新
+    updateCurrentPlayingMeasure();
+    
+    // リハーサルセクションを描画
+    for (const auto& section : rehearsalSections)
+    {
+        drawRehearsalSection(g, section);
+    }
+}
+
+void SheetMusicWindow::ContentComponent::OverviewSheetComponent::drawRehearsalSection(juce::Graphics& g, const RehearsalSection& section)
+{
+    // リハーサルマークを描画（既に[]が含まれている場合は追加しない）
+    if (!section.markName.isEmpty())
+    {
+        g.setColour(juce::Colours::black);
+        g.setFont(juce::Font(16.0f, juce::Font::bold));
+        
+        juce::String displayMark = section.markName;
+        // 既に[]で囲まれていない場合のみ追加
+        if (!displayMark.startsWith("[") || !displayMark.endsWith("]"))
+        {
+            displayMark = "[" + displayMark + "]";
+        }
+        
+        g.drawText(displayMark, section.bounds, juce::Justification::left);
+    }
+    
+    // DoRelation情報を描画（各行の上部に）
+    drawDoRelationForSection(g, section);
+    
+    // 各小節ボックスを描画
+    for (const auto& measure : section.measures)
+    {
+        drawMeasureBox(g, measure);
+    }
+}
+
+void SheetMusicWindow::ContentComponent::OverviewSheetComponent::drawDoRelationForSection(juce::Graphics& g, const RehearsalSection& section)
+{
+    if (section.measures.empty())
+        return;
+    
+    g.setColour(juce::Colours::darkblue);
+    g.setFont(juce::Font(10.0f));
+    
+    // 各行のDoRelation変化をチェックして描画
+    juce::String currentDoRelation = "";
+    int currentRowY = -1;
+    
+    for (const auto& measure : section.measures)
+    {
+        if (measure.hasDoRelationChange && !measure.doRelation.isEmpty())
+        {
+            int measureRowY = measure.bounds.getY() - DO_RELATION_HEIGHT;
+            
+            // 新しい行または異なるDoRelationの場合のみ描画
+            if (measureRowY != currentRowY || measure.doRelation != currentDoRelation)
+            {
+                g.drawText(measure.doRelation, 
+                          measure.bounds.getX(), measureRowY, 
+                          100, DO_RELATION_HEIGHT, 
+                          juce::Justification::left);
+                
+                currentDoRelation = measure.doRelation;
+                currentRowY = measureRowY;
+            }
+        }
+    }
+}
+
+void SheetMusicWindow::ContentComponent::OverviewSheetComponent::drawMeasureBox(juce::Graphics& g, const MeasureBox& measure)
+{
+    // 現在再生中の小節をハイライト
+    if (measure.measureIndex == currentPlayingMeasure)
+    {
+        g.setColour(juce::Colours::lightblue.withAlpha(0.3f));
+        g.fillRect(measure.bounds);
+    }
+    
+    // 小節ボックスの枠線
+    g.setColour(juce::Colours::black);
+    
+    // ループマーカーがある場合は開始線を二重線にする
+    if (measure.hasLoopMarker)
+    {
+        g.drawLine(measure.bounds.getX(), measure.bounds.getY(), 
+                  measure.bounds.getX(), measure.bounds.getBottom(), 2.0f);
+        g.drawLine(measure.bounds.getX() + 3, measure.bounds.getY(), 
+                  measure.bounds.getX() + 3, measure.bounds.getBottom(), 1.0f);
+    }
+    else
+    {
+        g.drawLine(measure.bounds.getX(), measure.bounds.getY(), 
+                  measure.bounds.getX(), measure.bounds.getBottom(), 1.0f);
+    }
+    
+    // 右端の線（次の小節がない場合のみ）
+    bool isLastInRow = ((measure.measureIndex + 1) % measuresPerRow == 0) || 
+                      (measure.measureIndex == sequencerGrid->getNumBars() - 1);
+    if (isLastInRow)
+    {
+        g.drawLine(measure.bounds.getRight(), measure.bounds.getY(), 
+                  measure.bounds.getRight(), measure.bounds.getBottom(), 1.0f);
+    }
+    
+    // 上下の線
+    g.drawLine(measure.bounds.getX(), measure.bounds.getY(), 
+              measure.bounds.getRight(), measure.bounds.getY(), 1.0f);
+    g.drawLine(measure.bounds.getX(), measure.bounds.getBottom(), 
+              measure.bounds.getRight(), measure.bounds.getBottom(), 1.0f);
+    
+    // 各種情報を描画（DoRelationは除く - セクションレベルで描画済み）
+    drawMeasureNumber(g, measure);
+    drawTimeSignature(g, measure);
+    drawLoopMarker(g, measure);
+    drawChords(g, measure);
+}
+
+void SheetMusicWindow::ContentComponent::OverviewSheetComponent::drawMeasureNumber(juce::Graphics& g, const MeasureBox& measure)
+{
+    g.setColour(juce::Colours::black);
+    g.setFont(juce::Font(12.0f));
+    
+    juce::String measureNumber = juce::String(measure.measureIndex + 1);
+    g.drawText(measureNumber, measure.bounds.getX(), measure.bounds.getY() - 20, 
+              measure.bounds.getWidth(), 15, juce::Justification::centred);
+}
+
+void SheetMusicWindow::ContentComponent::OverviewSheetComponent::drawTimeSignature(juce::Graphics& g, const MeasureBox& measure)
+{
+    if (!measure.hasTimeSignatureChange || measure.timeSignature.isEmpty())
+        return;
+        
+    g.setColour(juce::Colours::darkred);
+    g.setFont(juce::Font(12.0f));
+    
+    g.drawText(measure.timeSignature, measure.bounds.getX() + 5, measure.bounds.getY() + 5, 
+              40, 20, juce::Justification::left);
+}
+
+void SheetMusicWindow::ContentComponent::OverviewSheetComponent::drawLoopMarker(juce::Graphics& g, const MeasureBox& measure)
+{
+    if (!measure.hasLoopMarker)
+        return;
+        
+    g.setColour(juce::Colours::red);
+    g.setFont(juce::Font(10.0f));
+    
+    juce::String loopText = "×" + juce::String(measure.loopCount);
+    g.drawText(loopText, measure.bounds.getX(), measure.bounds.getBottom() + 2, 
+              40, 15, juce::Justification::left);
+}
+
+void SheetMusicWindow::ContentComponent::OverviewSheetComponent::drawChords(juce::Graphics& g, const MeasureBox& measure)
+{
+    g.setColour(juce::Colours::darkgreen);
+    g.setFont(juce::Font(10.0f));
+    
+    for (size_t i = 0; i < measure.chordNames.size() && i < measure.chordBounds.size(); ++i)
+    {
+        if (!measure.chordNames[i].isEmpty())
+        {
+            g.drawText(measure.chordNames[i], measure.chordBounds[i], 
+                      juce::Justification::left, true);
+        }
+    }
+}
+
+void SheetMusicWindow::ContentComponent::OverviewSheetComponent::mouseDown(const juce::MouseEvent& event)
+{
+    auto* measureBox = findMeasureBoxAt(event.getPosition());
+    if (measureBox)
+    {
+        jumpToMeasure(measureBox->measureIndex);
+    }
+}
+
+SheetMusicWindow::ContentComponent::OverviewSheetComponent::MeasureBox* 
+SheetMusicWindow::ContentComponent::OverviewSheetComponent::findMeasureBoxAt(juce::Point<int> position)
+{
+    for (auto& section : rehearsalSections)
+    {
+        for (auto& measure : section.measures)
+        {
+            if (measure.bounds.contains(position))
+            {
+                return &measure;
+            }
+        }
+    }
+    return nullptr;
+}
+
+void SheetMusicWindow::ContentComponent::OverviewSheetComponent::jumpToMeasure(int measureIndex)
+{
+    if (!sequencerGrid)
+        return;
+        
+    int targetTick = sequencerGrid->getTickPositionForBar(measureIndex);
+    int targetX = sequencerGrid->tickToX(targetTick);
+    
+    auto* viewport = sequencerGrid->getViewport();
+    if (viewport)
+    {
+        viewport->setViewPosition(targetX - viewport->getWidth() / 4, viewport->getViewPositionY());
+    }
+}
+
+void SheetMusicWindow::ContentComponent::OverviewSheetComponent::updateCurrentPlayingMeasure()
+{
+    if (!sequencerGrid)
+    {
+        currentPlayingMeasure = -1;
+        return;
+    }
+    
+    // 現在の再生位置から小節を特定
+    // この実装は簡略化されており、実際の再生位置取得ロジックに応じて調整が必要
+    currentPlayingMeasure = -1; // 再生していない場合
+}
+
+//==============================================================================
+// ChordMelodySheetComponent の実装
+//==============================================================================
+
+SheetMusicWindow::ContentComponent::ChordMelodySheetComponent::ChordMelodySheetComponent(MainComponent* mainComp, SequencerGrid* sequencer, ChordRegistrationComponent* chordReg)
+    : mainComponent(mainComp), sequencerGrid(sequencer), chordRegistration(chordReg)
+{
+    // 個別のタイマーは不要（親のContentComponentが管理）
+}
+
+SheetMusicWindow::ContentComponent::ChordMelodySheetComponent::~ChordMelodySheetComponent()
+{
+    // 個別のタイマーは使用していないため、stopTimer()は不要
+}
+
+void SheetMusicWindow::ContentComponent::ChordMelodySheetComponent::paint(juce::Graphics& g)
+{
+    g.fillAll(juce::Colours::white);
+    
+    // 共通楽曲情報の描画
+    auto bounds = getLocalBounds();
+    auto headerArea = bounds.removeFromTop(180); // ヘッダーエリアを拡大
+    
+    // タイトル
+    g.setColour(juce::Colours::black);
+    g.setFont(28.0f);
+    auto titleArea = headerArea.removeFromTop(40);
+    g.drawText("Title", titleArea, juce::Justification::centred);
+    
+    // アーティスト/作曲者
+    g.setFont(18.0f);
+    g.setColour(juce::Colours::darkgrey);
+    auto artistArea = headerArea.removeFromTop(30);
+    g.drawText("Artist", artistArea, juce::Justification::centred);
+    
+    // 説明文エリア（現在は空）
+    auto descriptionArea = headerArea.removeFromTop(30);
+    g.setFont(14.0f);
+    g.drawText("", descriptionArea, juce::Justification::centred);
+    
+    // 楽曲情報（Tempo, Bars, Global Do）を一つのテキストとして表示
+    g.setFont(16.0f);
+    g.setColour(juce::Colours::black);
+    auto infoArea = headerArea.removeFromTop(60);
+    
+    if (mainComponent != nullptr)
+    {
+        static const char* noteNames[] = { "C", "C#/Db", "D", "D#/Eb", "E", "F", "F#/Gb", "G", "G#/Ab", "A", "A#/Bb", "B" };
+        int globalBasePitch = mainComponent->getGlobalBasePitch();
+        
+        juce::String infoText = "Tempo: " + juce::String((int)mainComponent->getTempo()) + 
+                               ",   Bars: " + juce::String(sequencerGrid->getNumBars()) +
+                               ",   Global Do: " + juce::String(noteNames[globalBasePitch]);
+        
+        g.drawText(infoText, infoArea, juce::Justification::centred);
+    }
+    
+    // 区切り線
+    g.setColour(juce::Colours::lightgrey);
+    g.drawHorizontalLine(180, 0, getWidth());
+    
+    // タブ固有のタイトル
+    g.setColour(juce::Colours::black);
+    g.setFont(24.0f);
+    g.drawText("Chord + Melody Sheet", bounds.removeFromTop(60), juce::Justification::centred);
+    
+    g.setFont(18.0f);
+    g.setColour(juce::Colours::darkgrey);
+    g.drawText("Under Development", bounds, juce::Justification::centred);
+    
+    // 開発中の説明テキスト
+    g.setFont(14.0f);
+    auto textArea = bounds.reduced(50);
+    textArea.removeFromTop(100);
+    
+    juce::String description = 
+        "This sheet displays chord progressions and melody lines.\n\n"
+        "Contents include:\n"
+        "• Chord symbols with KaimeiHu notation\n"
+        "• Melody line with note names\n"
+        "• Rhythm notation\n"
+        "• Key changes and modulations\n"
+        "• Chord tensions and extensions";
+    
+    g.drawText(description, textArea, juce::Justification::topLeft);
+}
+
+void SheetMusicWindow::ContentComponent::ChordMelodySheetComponent::resized()
+{
+}
+
+void SheetMusicWindow::ContentComponent::ChordMelodySheetComponent::timerCallback()
+{
+    // このメソッドは使用されないが、ヘッダーで宣言されているため残す
+    // 実際の更新は親のContentComponentが行う
+}
+
+//==============================================================================
+// CompleteSheetComponent の実装
+//==============================================================================
+
+SheetMusicWindow::ContentComponent::CompleteSheetComponent::CompleteSheetComponent(MainComponent* mainComp, SequencerGrid* sequencer, ChordRegistrationComponent* chordReg)
+    : mainComponent(mainComp), sequencerGrid(sequencer), chordRegistration(chordReg)
+{
+    // 個別のタイマーは不要（親のContentComponentが管理）
+}
+
+SheetMusicWindow::ContentComponent::CompleteSheetComponent::~CompleteSheetComponent()
+{
+    // 個別のタイマーは使用していないため、stopTimer()は不要
+}
+
+void SheetMusicWindow::ContentComponent::CompleteSheetComponent::paint(juce::Graphics& g)
+{
+    g.fillAll(juce::Colours::white);
+    
+    // 共通楽曲情報の描画
+    auto bounds = getLocalBounds();
+    auto headerArea = bounds.removeFromTop(180); // ヘッダーエリアを拡大
+    
+    // タイトル
+    g.setColour(juce::Colours::black);
+    g.setFont(28.0f);
+    auto titleArea = headerArea.removeFromTop(40);
+    g.drawText("Title", titleArea, juce::Justification::centred);
+    
+    // アーティスト/作曲者
+    g.setFont(18.0f);
+    g.setColour(juce::Colours::darkgrey);
+    auto artistArea = headerArea.removeFromTop(30);
+    g.drawText("Artist", artistArea, juce::Justification::centred);
+    
+    // 説明文エリア（現在は空）
+    auto descriptionArea = headerArea.removeFromTop(30);
+    g.setFont(14.0f);
+    g.drawText("", descriptionArea, juce::Justification::centred);
+    
+    // 楽曲情報（Tempo, Bars, Global Do）を一つのテキストとして表示
+    g.setFont(16.0f);
+    g.setColour(juce::Colours::black);
+    auto infoArea = headerArea.removeFromTop(60);
+    
+    if (mainComponent != nullptr)
+    {
+        static const char* noteNames[] = { "C", "C#/Db", "D", "D#/Eb", "E", "F", "F#/Gb", "G", "G#/Ab", "A", "A#/Bb", "B" };
+        int globalBasePitch = mainComponent->getGlobalBasePitch();
+        
+        juce::String infoText = "Tempo: " + juce::String((int)mainComponent->getTempo()) + 
+                               ",   Bars: " + juce::String(sequencerGrid->getNumBars()) +
+                               ",   Global Do: " + juce::String(noteNames[globalBasePitch]);
+        
+        g.drawText(infoText, infoArea, juce::Justification::centred);
+    }
+    
+    // 区切り線
+    g.setColour(juce::Colours::lightgrey);
+    g.drawHorizontalLine(180, 0, getWidth());
+    
+    // タブ固有のタイトル
+    g.setColour(juce::Colours::black);
+    g.setFont(24.0f);
+    g.drawText("Complete Sheet", bounds.removeFromTop(60), juce::Justification::centred);
+    
+    g.setFont(18.0f);
+    g.setColour(juce::Colours::darkgrey);
+    g.drawText("Under Development", bounds, juce::Justification::centred);
+    
+    // 開発中の説明テキスト
+    g.setFont(14.0f);
+    auto textArea = bounds.reduced(50);
+    textArea.removeFromTop(100);
+    
+    juce::String description = 
+        "This sheet displays the complete musical score.\n\n"
+        "Contents include:\n"
+        "• All instrumental parts\n"
+        "• Complete chord voicings\n"
+        "• Detailed rhythm notation\n"
+        "• All ornamentations and articulations\n"
+        "• Multi-channel arrangements";
+    
+    g.drawText(description, textArea, juce::Justification::topLeft);
+}
+
+void SheetMusicWindow::ContentComponent::CompleteSheetComponent::resized()
+{
+}
+
+void SheetMusicWindow::ContentComponent::CompleteSheetComponent::timerCallback()
+{
+    // このメソッドは使用されないが、ヘッダーで宣言されているため残す
+    // 実際の更新は親のContentComponentが行う
+} 
