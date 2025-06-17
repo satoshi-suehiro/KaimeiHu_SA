@@ -2,6 +2,8 @@
 #include "MainComponent.h"
 #include "SequencerGrid.h"
 #include "ChordRegistrationComponent.h"
+#include <algorithm>
+#include <map>
 
 //==============================================================================
 // SheetMusicWindow の実装
@@ -361,9 +363,10 @@ void SheetMusicWindow::ContentComponent::OverviewSheetComponent::calculateMeasur
         
         // 小節ボックスの位置を計算（リハーサルマークエリアの右側に配置）
         int currentY = drawingArea.getY() + currentRow * ROW_HEIGHT;
-        int measureX = measureBoxMargin + REHEARSAL_MARK_WIDTH + colInRow * (measureBoxWidth + 5);
+        int measureX = measureBoxMargin + REHEARSAL_MARK_WIDTH + colInRow * measureBoxWidth;
         int measureY = currentY + DO_RELATION_HEIGHT; // DoRelation表示エリアの下に配置
         
+        // 小節のboundsを設定（隙間なく配置）
         measureBox.bounds = juce::Rectangle<int>(measureX, measureY, measureBoxWidth, measureBoxHeight);
         
         // コード分析
@@ -497,6 +500,14 @@ void SheetMusicWindow::ContentComponent::OverviewSheetComponent::drawRehearsalSe
                 g.drawText(displayMark, markX, markY, REHEARSAL_MARK_WIDTH - 5, 20, 
                           juce::Justification::centred);
                 
+                // リハーサルマークの下側に小節数を描画
+                g.setFont(juce::Font(13.0f));
+                g.setColour(juce::Colours::darkgrey);
+                int measureCount = section.endMeasure - section.startMeasure + 1;
+                juce::String measureCountText = "(" + juce::String(measureCount) + " bars)";
+                g.drawText(measureCountText, markX, markY + 22, REHEARSAL_MARK_WIDTH - 5, 15, 
+                          juce::Justification::centred);
+                
                 break; // 最初の小節のみ処理して終了
             }
         }
@@ -557,9 +568,10 @@ void SheetMusicWindow::ContentComponent::OverviewSheetComponent::drawMeasureBox(
     // 小節ボックスの枠線
     g.setColour(juce::Colours::black);
     
-    // ループマーカーがある場合は開始線を二重線にする
+    // 左端の縦線（小節の開始線）
     if (measure.hasLoopMarker)
     {
+        // ループマーカーがある場合は二重線
         g.drawLine(measure.bounds.getX(), measure.bounds.getY(), 
                   measure.bounds.getX(), measure.bounds.getBottom(), 2.0f);
         g.drawLine(measure.bounds.getX() + 3, measure.bounds.getY(), 
@@ -567,20 +579,23 @@ void SheetMusicWindow::ContentComponent::OverviewSheetComponent::drawMeasureBox(
     }
     else
     {
+        // 通常の単線
         g.drawLine(measure.bounds.getX(), measure.bounds.getY(), 
                   measure.bounds.getX(), measure.bounds.getBottom(), 1.0f);
     }
     
-    // 右端の線（次の小節がない場合のみ）
-    bool isLastInRow = ((measure.measureIndex + 1) % measuresPerRow == 0) || 
-                      (measure.measureIndex == sequencerGrid->getNumBars() - 1);
-    if (isLastInRow)
+    // 右端の縦線（小節の終了線）
+    // 行の最後の小節、または全体の最後の小節の場合は必ず描画
+    bool isLastInRow = ((measure.measureIndex + 1) % measuresPerRow == 0);
+    bool isLastMeasure = (measure.measureIndex == sequencerGrid->getNumBars() - 1);
+    
+    if (isLastInRow || isLastMeasure)
     {
         g.drawLine(measure.bounds.getRight(), measure.bounds.getY(), 
                   measure.bounds.getRight(), measure.bounds.getBottom(), 1.0f);
     }
     
-    // 上下の線
+    // 上下の横線（拡張されたboundsで描画するため隙間なく連続）
     g.drawLine(measure.bounds.getX(), measure.bounds.getY(), 
               measure.bounds.getRight(), measure.bounds.getY(), 1.0f);
     g.drawLine(measure.bounds.getX(), measure.bounds.getBottom(), 
