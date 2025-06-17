@@ -2,6 +2,7 @@
 #include "MainComponent.h"
 #include "SequencerGrid.h"
 #include "ChordRegistrationComponent.h"
+#include "KeyConfig.h"
 #include <algorithm>
 #include <map>
 
@@ -171,6 +172,10 @@ SheetMusicWindow::ContentComponent::OverviewSheetComponent::OverviewSheetCompone
     // 初期レイアウト計算
     updateMeasureLayout();
     
+    // KeyListenerを登録
+    addKeyListener(this);
+    setWantsKeyboardFocus(true);
+    
     // タイマーを開始（500ms間隔で更新チェック）
     startTimer(500);
 }
@@ -242,13 +247,11 @@ void SheetMusicWindow::ContentComponent::OverviewSheetComponent::calculateMeasur
     // 利用可能な描画領域を計算（Viewportのサイズを使用）
     auto drawingArea = viewport.getLocalBounds().withTrimmedTop(10); // マージン(10px)
     int availableWidth = drawingArea.getWidth() - (measureBoxMargin * 2) - REHEARSAL_MARK_WIDTH;
-    int measureBoxWidth = (availableWidth - (measuresPerRow - 1) * 5) / measuresPerRow; // 5pxは小節間の隙間
     
     // スクロールバーの幅を考慮
     if (viewport.isVerticalScrollBarShown())
     {
         availableWidth -= viewport.getScrollBarThickness();
-        measureBoxWidth = (availableWidth - (measuresPerRow - 1) * 5) / measuresPerRow;
     }
     
     // 行ベース管理
@@ -299,9 +302,25 @@ void SheetMusicWindow::ContentComponent::OverviewSheetComponent::calculateMeasur
         }
     }
     
+    // 各行の小節数を事前計算（ワイド表示用）
+    std::vector<int> measuresPerRowArray;
+    int currentRowMeasures = 0;
+    for (int i = 0; i < numBars; ++i)
+    {
+        currentRowMeasures++;
+        
+        if (shouldBreakAfterMeasure[i] || i == numBars - 1)  // 改行または最後の小節
+        {
+            measuresPerRowArray.push_back(currentRowMeasures);
+            currentRowMeasures = 0;
+        }
+    }
+    
     // リハーサルマークでグループ化
     RehearsalSection currentSection;
     bool isFirstSection = true;
+    currentRow = 0;
+    currentColInRow = 0;
     
     for (int i = 0; i < numBars; ++i)
     {
@@ -401,6 +420,20 @@ void SheetMusicWindow::ContentComponent::OverviewSheetComponent::calculateMeasur
         {
             currentRow++;
             currentColInRow = 0;  // 新しい行の最初の小節
+        }
+        
+        // 小節幅を計算（ワイド表示対応）
+        int measureBoxWidth;
+        if (isRowWideDisplay(currentRow) && currentRow < measuresPerRowArray.size())
+        {
+            // ワイド表示の場合：その行の小節数で画面幅を分割
+            int measuresInThisRow = measuresPerRowArray[currentRow];
+            measureBoxWidth = (availableWidth - (measuresInThisRow - 1) * 5) / measuresInThisRow;
+        }
+        else
+        {
+            // 通常表示の場合：設定された行最大小節数で分割
+            measureBoxWidth = (availableWidth - (measuresPerRow - 1) * 5) / measuresPerRow;
         }
         
         // 小節ボックスの位置を計算（リハーサルマークエリアの右側に配置）
@@ -610,6 +643,17 @@ void SheetMusicWindow::ContentComponent::OverviewSheetComponent::drawMeasureBox(
         g.fillRect(measure.bounds);
     }
     
+    // aキーが押されている時のハイライト表示
+    if (isLineBreakKeyPressed)
+    {
+        g.setColour(juce::Colours::yellow.withAlpha(0.2f));
+        g.fillRect(measure.bounds);
+        
+        // 小節境界をより強調
+        g.setColour(juce::Colours::orange.withAlpha(0.5f));
+        g.drawRect(measure.bounds, 2);
+    }
+    
     // 小節ボックスの枠線
     g.setColour(juce::Colours::black);
     
@@ -704,6 +748,9 @@ void SheetMusicWindow::ContentComponent::OverviewSheetComponent::drawChords(juce
 
 void SheetMusicWindow::ContentComponent::OverviewSheetComponent::mouseDown(const juce::MouseEvent& event)
 {
+    // フォーカスを取得してキーボード入力を受け取れるようにする
+    grabKeyboardFocus();
+    
     // UI設定エリアのクリックは無視
     if (event.getPosition().getY() < 40)
         return;
@@ -784,6 +831,62 @@ void SheetMusicWindow::ContentComponent::OverviewSheetComponent::clearAllUserLin
     updateMeasureLayout();
 }
 
+// ワイド表示の管理メソッド
+void SheetMusicWindow::ContentComponent::OverviewSheetComponent::setRowWideDisplay(int rowIndex, bool isWide)
+{
+    if (isWide)
+    {
+        wideDisplayRows.insert(rowIndex);
+    }
+    else
+    {
+        wideDisplayRows.erase(rowIndex);
+    }
+    
+    // レイアウトを再計算
+    updateMeasureLayout();
+}
+
+bool SheetMusicWindow::ContentComponent::OverviewSheetComponent::isRowWideDisplay(int rowIndex) const
+{
+    return wideDisplayRows.find(rowIndex) != wideDisplayRows.end();
+}
+
+void SheetMusicWindow::ContentComponent::OverviewSheetComponent::clearAllWideDisplayRows()
+{
+    wideDisplayRows.clear();
+    
+    // レイアウトを再計算
+    updateMeasureLayout();
+}
+
+// KeyListener の実装
+bool SheetMusicWindow::ContentComponent::OverviewSheetComponent::keyPressed(const juce::KeyPress& key, juce::Component* originatingComponent)
+{
+    // aキーが押された場合の処理は keyStateChanged で行う
+    return false;
+}
+
+bool SheetMusicWindow::ContentComponent::OverviewSheetComponent::keyStateChanged(bool isKeyDown, juce::Component* originatingComponent)
+{
+    // aキーとtキーの状態を監視
+    bool wasLineBreakPressed = isLineBreakKeyPressed;
+    bool wasWideDisplayPressed = isWideDisplayKeyPressed;
+    
+    isLineBreakKeyPressed = juce::KeyPress::isKeyCurrentlyDown(KeyConfig::KEY_SET_LINE_BREAK);
+    isWideDisplayKeyPressed = juce::KeyPress::isKeyCurrentlyDown(KeyConfig::KEY_SET_WIDE_DISPLAY);
+    
+    // 状態が変化した場合は再描画
+    if (wasLineBreakPressed != isLineBreakKeyPressed || wasWideDisplayPressed != isWideDisplayKeyPressed)
+    {
+        repaint();
+        if (scrollableContent)
+            scrollableContent->repaint();
+    }
+    
+    return false;
+}
+
 //==============================================================================
 // OverviewSheetComponent::ScrollableContent の実装
 //==============================================================================
@@ -791,6 +894,9 @@ void SheetMusicWindow::ContentComponent::OverviewSheetComponent::clearAllUserLin
 SheetMusicWindow::ContentComponent::OverviewSheetComponent::ScrollableContent::ScrollableContent(OverviewSheetComponent* parent)
     : parentComponent(parent)
 {
+    // KeyListenerを登録
+    addKeyListener(this);
+    setWantsKeyboardFocus(true);
 }
 
 SheetMusicWindow::ContentComponent::OverviewSheetComponent::ScrollableContent::~ScrollableContent()
@@ -804,6 +910,49 @@ void SheetMusicWindow::ContentComponent::OverviewSheetComponent::ScrollableConte
     
     // 背景を塗りつぶし
     g.fillAll(juce::Colours::white);
+    
+    // tキーが押されている場合、行のハイライト表示
+    if (parentComponent->isWideDisplayKeyPressed)
+    {
+        g.setColour(juce::Colour::fromRGBA(200, 220, 255, 100)); // 薄い青色
+        
+        // 各行の範囲を計算してハイライト
+        int currentY = 0;
+        int currentRow = 0;
+        int measureInRow = 0;
+        
+        for (const auto& section : parentComponent->rehearsalSections)
+        {
+            for (const auto& measure : section.measures)
+            {
+                if (measureInRow == 0)
+                {
+                    // 行の開始
+                    int rowHeight = ROW_HEIGHT;
+                    
+                    // ワイド表示行の場合は薄い赤色でハイライト
+                    if (parentComponent->isRowWideDisplay(currentRow))
+                    {
+                        g.setColour(juce::Colour::fromRGBA(255, 200, 200, 100)); // 薄い赤色
+                    }
+                    else
+                    {
+                        g.setColour(juce::Colour::fromRGBA(200, 220, 255, 100)); // 薄い青色
+                    }
+                    
+                    g.fillRect(0, currentY, getWidth(), rowHeight);
+                }
+                
+                measureInRow++;
+                if (measure.isLastInRow)
+                {
+                    currentY += ROW_HEIGHT;
+                    currentRow++;
+                    measureInRow = 0;
+                }
+            }
+        }
+    }
     
     // 現在の再生位置を更新
     parentComponent->updateCurrentPlayingMeasure();
@@ -825,12 +974,55 @@ void SheetMusicWindow::ContentComponent::OverviewSheetComponent::ScrollableConte
     if (!parentComponent)
         return;
     
+    // フォーカスを取得してキーボード入力を受け取れるようにする
+    grabKeyboardFocus();
+    
     // マウスクリックイベントを親コンポーネントに転送
     auto* measureBox = parentComponent->findMeasureBoxAt(event.getPosition());
     if (measureBox)
     {
-        parentComponent->jumpToMeasure(measureBox->measureIndex);
+        // tキーが押されている場合はワイド表示設定
+        if (parentComponent->isWideDisplayKeyPressed)
+        {
+            // クリックされた小節の行番号を特定
+            int rowIndex = parentComponent->findRowIndexForMeasure(measureBox->measureIndex);
+            if (rowIndex >= 0)
+            {
+                // 現在の設定状態を切り替え
+                bool currentlyWide = parentComponent->isRowWideDisplay(rowIndex);
+                parentComponent->setRowWideDisplay(rowIndex, !currentlyWide);
+            }
+        }
+        // aキーが押されている場合は改行設定
+        else if (parentComponent->isLineBreakKeyPressed)
+        {
+            // 現在の設定状態を切り替え
+            bool currentlyHasBreak = parentComponent->hasUserLineBreakAfterMeasure(measureBox->measureIndex);
+            parentComponent->setUserLineBreakAfterMeasure(measureBox->measureIndex, !currentlyHasBreak);
+        }
+        else
+        {
+            // 通常のクリック処理（小節へのジャンプ）
+            parentComponent->jumpToMeasure(measureBox->measureIndex);
+        }
     }
+}
+
+// ScrollableContent の KeyListener 実装
+bool SheetMusicWindow::ContentComponent::OverviewSheetComponent::ScrollableContent::keyPressed(const juce::KeyPress& key, juce::Component* originatingComponent)
+{
+    // 親コンポーネントに転送
+    if (parentComponent)
+        return parentComponent->keyPressed(key, originatingComponent);
+    return false;
+}
+
+bool SheetMusicWindow::ContentComponent::OverviewSheetComponent::ScrollableContent::keyStateChanged(bool isKeyDown, juce::Component* originatingComponent)
+{
+    // 親コンポーネントに転送
+    if (parentComponent)
+        return parentComponent->keyStateChanged(isKeyDown, originatingComponent);
+    return false;
 }
 
 void SheetMusicWindow::ContentComponent::OverviewSheetComponent::ScrollableContent::updateContentSize()
@@ -1050,4 +1242,67 @@ void SheetMusicWindow::ContentComponent::CompleteSheetComponent::timerCallback()
 {
     // このメソッドは使用されないが、ヘッダーで宣言されているため残す
     // 実際の更新は親のContentComponentが行う
+}
+
+int SheetMusicWindow::ContentComponent::OverviewSheetComponent::findRowIndexForMeasure(int measureIndex)
+{
+    if (!sequencerGrid)
+        return -1;
+        
+    int numBars = sequencerGrid->getNumBars();
+    if (measureIndex < 0 || measureIndex >= numBars)
+        return -1;
+    
+    // 改行位置を再計算して行番号を特定
+    std::vector<bool> shouldBreakAfterMeasure(numBars, false);
+    
+    // 1. リハーサルマークによる改行位置を特定
+    for (int i = 1; i < numBars; ++i)
+    {
+        auto barProps = sequencerGrid->getBarProperties(i);
+        auto prevBarProps = sequencerGrid->getBarProperties(i - 1);
+        
+        if (!barProps.rehearsalMark.isEmpty() && barProps.rehearsalMark != prevBarProps.rehearsalMark)
+        {
+            shouldBreakAfterMeasure[i - 1] = true;
+        }
+    }
+    
+    // 2. ユーザー設定改行位置を適用
+    for (int userBreak : userDefinedLineBreaks)
+    {
+        if (userBreak >= 0 && userBreak < numBars - 1)
+        {
+            shouldBreakAfterMeasure[userBreak] = true;
+        }
+    }
+    
+    // 3. 行最大小節数による改行位置を設定
+    int measuresInCurrentRow = 0;
+    for (int i = 0; i < numBars; ++i)
+    {
+        measuresInCurrentRow++;
+        
+        if (shouldBreakAfterMeasure[i])
+        {
+            measuresInCurrentRow = 0;
+        }
+        else if (measuresInCurrentRow >= measuresPerRow && i < numBars - 1)
+        {
+            shouldBreakAfterMeasure[i] = true;
+            measuresInCurrentRow = 0;
+        }
+    }
+    
+    // 指定された小節の行番号を計算
+    int currentRow = 0;
+    for (int i = 0; i < measureIndex; ++i)
+    {
+        if (shouldBreakAfterMeasure[i])
+        {
+            currentRow++;
+        }
+    }
+    
+    return currentRow;
 } 

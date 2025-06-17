@@ -2,6 +2,7 @@
 
 #include <juce_gui_extra/juce_gui_extra.h>
 #include <set>
+#include "KeyConfig.h"
 
 class MainComponent;
 class SequencerGrid;
@@ -56,49 +57,11 @@ private:
 
 // 全体構成楽譜コンポーネント
 class SheetMusicWindow::ContentComponent::OverviewSheetComponent : public juce::Component,
-                                                                  private juce::Timer
+                                                                  private juce::Timer,
+                                                                  public juce::KeyListener
 {
 public:
-    OverviewSheetComponent(MainComponent* mainComp, SequencerGrid* sequencer, ChordRegistrationComponent* chordReg);
-    ~OverviewSheetComponent() override;
-    
-    void paint(juce::Graphics& g) override;
-    void resized() override;
-    void mouseDown(const juce::MouseEvent& event) override;
-    
-    // タイマーコールバック
-    void timerCallback() override;
-    
-    // レイアウト更新メソッド（外部からアクセス可能）
-    void updateMeasureLayout();
-    
-    // ユーザー設定改行の管理（将来の拡張用）
-    void setUserLineBreakAfterMeasure(int measureIndex, bool shouldBreak);
-    bool hasUserLineBreakAfterMeasure(int measureIndex) const;
-    void clearAllUserLineBreaks();
-    
-private:
-    // スクロール可能なコンテンツコンポーネント
-    class ScrollableContent : public juce::Component
-    {
-    public:
-        ScrollableContent(OverviewSheetComponent* parent);
-        ~ScrollableContent() override;
-        
-        void paint(juce::Graphics& g) override;
-        void resized() override;
-        void mouseDown(const juce::MouseEvent& event) override;
-        
-        // コンテンツサイズを更新
-        void updateContentSize();
-        
-    private:
-        OverviewSheetComponent* parentComponent;
-        
-        JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ScrollableContent)
-    };
-    
-    // 小節ボックス情報構造体
+    // 小節ボックス情報構造体（publicに移動）
     struct MeasureBox
     {
         int measureIndex;
@@ -114,6 +77,69 @@ private:
         std::vector<juce::String> chordNames;  // 各拍のコード名
         std::vector<juce::Rectangle<int>> chordBounds;  // 各コードの描画範囲
         bool isLastInRow;  // その小節が行末であるかどうか
+    };
+    
+    OverviewSheetComponent(MainComponent* mainComp, SequencerGrid* sequencer, ChordRegistrationComponent* chordReg);
+    ~OverviewSheetComponent() override;
+    
+    void paint(juce::Graphics& g) override;
+    void resized() override;
+    void mouseDown(const juce::MouseEvent& event) override;
+    
+    // KeyListener のオーバーライド
+    bool keyPressed(const juce::KeyPress& key, juce::Component* originatingComponent) override;
+    bool keyStateChanged(bool isKeyDown, juce::Component* originatingComponent) override;
+    
+    // タイマーコールバック
+    void timerCallback() override;
+    
+    // レイアウト更新メソッド（外部からアクセス可能）
+    void updateMeasureLayout();
+    
+    // ユーザー設定改行の管理（将来の拡張用）
+    void setUserLineBreakAfterMeasure(int measureIndex, bool shouldBreak);
+    bool hasUserLineBreakAfterMeasure(int measureIndex) const;
+    void clearAllUserLineBreaks();
+
+    // ワイド表示の管理
+    void setRowWideDisplay(int rowIndex, bool isWide);
+    bool isRowWideDisplay(int rowIndex) const;
+    void clearAllWideDisplayRows();
+    
+    // 小節検索メソッド
+    MeasureBox* findMeasureBoxAt(juce::Point<int> position);
+    void jumpToMeasure(int measureIndex);
+    
+    // 行番号取得メソッド（ワイド表示用）
+    int findRowIndexForMeasure(int measureIndex);
+
+    // 現在の再生位置を更新
+    void updateCurrentPlayingMeasure();
+    
+private:
+    // スクロール可能なコンテンツコンポーネント
+    class ScrollableContent : public juce::Component,
+                             public juce::KeyListener
+    {
+    public:
+        ScrollableContent(OverviewSheetComponent* parent);
+        ~ScrollableContent() override;
+        
+        void paint(juce::Graphics& g) override;
+        void resized() override;
+        void mouseDown(const juce::MouseEvent& event) override;
+        
+        // KeyListener のオーバーライド
+        bool keyPressed(const juce::KeyPress& key, juce::Component* originatingComponent) override;
+        bool keyStateChanged(bool isKeyDown, juce::Component* originatingComponent) override;
+        
+        // コンテンツサイズを更新
+        void updateContentSize();
+        
+    private:
+        OverviewSheetComponent* parentComponent;
+        
+        JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ScrollableContent)
     };
     
     // リハーサルセクション情報構造体
@@ -157,6 +183,13 @@ private:
     // ユーザー設定改行小節番号（将来の拡張用）
     std::set<int> userDefinedLineBreaks;  // ユーザーが改行を設定した小節番号のセット
     
+    // ワイド表示行番号
+    std::set<int> wideDisplayRows;  // ワイド表示に設定された行番号のセット
+    
+    // キー状態管理
+    bool isLineBreakKeyPressed = false;  // aキーが押されているかどうか
+    bool isWideDisplayKeyPressed = false;  // tキーが押されているかどうか
+    
     // メソッド
     void calculateMeasureBoxes();
     void drawRehearsalSection(juce::Graphics& g, const RehearsalSection& section);
@@ -170,13 +203,6 @@ private:
     // コード分析
     void analyzeChordsForMeasure(MeasureBox& measure);
     juce::String getDominantChordForBeat(int measureIndex, int beatIndex);
-    
-    // インタラクション
-    MeasureBox* findMeasureBoxAt(juce::Point<int> position);
-    void jumpToMeasure(int measureIndex);
-    
-    // 現在の再生位置を取得
-    void updateCurrentPlayingMeasure();
     
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(OverviewSheetComponent)
 };

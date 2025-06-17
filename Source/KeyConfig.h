@@ -54,4 +54,10 @@ namespace KeyConfig
     // コピー・ペースト用のキー設定
     static constexpr char KEY_COPY = 'C';      // Ctrl+C (大文字のキーコードが返される)
     static constexpr char KEY_PASTE = 'V';     // Ctrl+V (大文字のキーコードが返される)
-} 
+
+    // 楽譜改行設定用のキー設定
+    static constexpr char KEY_SET_LINE_BREAK = 'a';  // aキーを押しながらクリックで改行設定
+
+    // ワイド表示設定用のキー設定
+    static constexpr char KEY_SET_WIDE_DISPLAY = 't';  // tキーを押しながらクリックでワイド表示設定
+}
