@@ -1,6 +1,7 @@
 #pragma once
 
 #include <juce_gui_extra/juce_gui_extra.h>
+#include <set>
 
 class MainComponent;
 class SequencerGrid;
@@ -71,6 +72,11 @@ public:
     // レイアウト更新メソッド（外部からアクセス可能）
     void updateMeasureLayout();
     
+    // ユーザー設定改行の管理（将来の拡張用）
+    void setUserLineBreakAfterMeasure(int measureIndex, bool shouldBreak);
+    bool hasUserLineBreakAfterMeasure(int measureIndex) const;
+    void clearAllUserLineBreaks();
+    
 private:
     // スクロール可能なコンテンツコンポーネント
     class ScrollableContent : public juce::Component
@@ -107,6 +113,7 @@ private:
         juce::String doRelation;
         std::vector<juce::String> chordNames;  // 各拍のコード名
         std::vector<juce::Rectangle<int>> chordBounds;  // 各コードの描画範囲
+        bool isLastInRow;  // その小節が行末であるかどうか
     };
     
     // リハーサルセクション情報構造体
@@ -146,6 +153,9 @@ private:
     // データ
     std::vector<RehearsalSection> rehearsalSections;
     int currentPlayingMeasure = -1;
+    
+    // ユーザー設定改行小節番号（将来の拡張用）
+    std::set<int> userDefinedLineBreaks;  // ユーザーが改行を設定した小節番号のセット
     
     // メソッド
     void calculateMeasureBoxes();

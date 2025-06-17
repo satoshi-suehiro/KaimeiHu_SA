@@ -253,6 +253,51 @@ void SheetMusicWindow::ContentComponent::OverviewSheetComponent::calculateMeasur
     
     // 行ベース管理
     int currentRow = 0;
+    int currentColInRow = 0;  // 現在の行での小節位置を追跡
+    
+    // 全小節の改行位置を事前に計算
+    std::vector<bool> shouldBreakAfterMeasure(numBars, false);
+    
+    // 1. リハーサルマークによる改行位置を特定
+    for (int i = 1; i < numBars; ++i)  // 1から開始（0小節目の前に改行はない）
+    {
+        auto barProps = sequencerGrid->getBarProperties(i);
+        auto prevBarProps = sequencerGrid->getBarProperties(i - 1);
+        
+        // リハーサルマークが空ではなく、かつ前の小節と異なる場合は改行
+        if (!barProps.rehearsalMark.isEmpty() && barProps.rehearsalMark != prevBarProps.rehearsalMark)
+        {
+            shouldBreakAfterMeasure[i - 1] = true;  // 前の小節の後で改行
+        }
+    }
+    
+    // 2. ユーザー設定改行位置を適用
+    for (int userBreak : userDefinedLineBreaks)
+    {
+        if (userBreak >= 0 && userBreak < numBars - 1)
+        {
+            shouldBreakAfterMeasure[userBreak] = true;
+        }
+    }
+    
+    // 3. 行最大小節数による改行位置を設定（他の改行がない場合のみ）
+    int measuresInCurrentRow = 0;
+    for (int i = 0; i < numBars; ++i)
+    {
+        measuresInCurrentRow++;
+        
+        // 既に改行が設定されている場合
+        if (shouldBreakAfterMeasure[i])
+        {
+            measuresInCurrentRow = 0;  // 改行後なので次の行の開始
+        }
+        // 行最大小節数に達した場合（かつ最後の小節でない場合）
+        else if (measuresInCurrentRow >= measuresPerRow && i < numBars - 1)
+        {
+            shouldBreakAfterMeasure[i] = true;
+            measuresInCurrentRow = 0;
+        }
+    }
     
     // リハーサルマークでグループ化
     RehearsalSection currentSection;
@@ -285,7 +330,7 @@ void SheetMusicWindow::ContentComponent::OverviewSheetComponent::calculateMeasur
                 rehearsalSections.push_back(currentSection);
             }
             
-            // 新しいセクション開始（改行は後で判定）
+            // 新しいセクション開始（改行は事前計算済み）
             currentSection = RehearsalSection();
             currentSection.markName = rehearsalMark.isEmpty() ? "" : rehearsalMark;
             currentSection.startMeasure = i;
@@ -296,6 +341,9 @@ void SheetMusicWindow::ContentComponent::OverviewSheetComponent::calculateMeasur
         measureBox.measureIndex = i;
         measureBox.rehearsalMark = rehearsalMark;
         measureBox.isFirstInRehearsalSection = (i == currentSection.startMeasure);
+        
+        // 行末かどうかを設定
+        measureBox.isLastInRow = shouldBreakAfterMeasure[i] || (i == numBars - 1);  // 最後の小節も行末
         
         // 前の小節との変化をチェック
         if (i == 0)
@@ -348,22 +396,16 @@ void SheetMusicWindow::ContentComponent::OverviewSheetComponent::calculateMeasur
             measureBox.loopCount = sequencerGrid->getLoopMarkerCount(i);
         }
         
-        // 現在のセクション内での小節位置を計算
-        int measureIndexInSection = currentSection.measures.size();
-        int colInRow = measureIndexInSection % measuresPerRow;
-        
-        // 改行条件：
-        // 1. 4小節ごと（measuresPerRowに達した時）
-        // 2. 新しいリハーサルセクションの開始時（ただし最初のセクションは除く）
-        if ((colInRow == 0 && measureIndexInSection > 0) || 
-            (needNewSection && !rehearsalSections.empty()))
+        // 改行のタイミングで行数を増やす
+        if (i > 0 && shouldBreakAfterMeasure[i - 1])
         {
             currentRow++;
+            currentColInRow = 0;  // 新しい行の最初の小節
         }
         
         // 小節ボックスの位置を計算（リハーサルマークエリアの右側に配置）
         int currentY = drawingArea.getY() + currentRow * ROW_HEIGHT;
-        int measureX = measureBoxMargin + REHEARSAL_MARK_WIDTH + colInRow * measureBoxWidth;
+        int measureX = measureBoxMargin + REHEARSAL_MARK_WIDTH + currentColInRow * measureBoxWidth;
         int measureY = currentY + DO_RELATION_HEIGHT; // DoRelation表示エリアの下に配置
         
         // 小節のboundsを設定（隙間なく配置）
@@ -374,6 +416,9 @@ void SheetMusicWindow::ContentComponent::OverviewSheetComponent::calculateMeasur
         
         currentSection.measures.push_back(measureBox);
         currentSection.endMeasure = i;
+        
+        // 次の小節の位置を準備
+        currentColInRow++;
     }
     
     // 最後のセクションを保存
@@ -586,10 +631,9 @@ void SheetMusicWindow::ContentComponent::OverviewSheetComponent::drawMeasureBox(
     
     // 右端の縦線（小節の終了線）
     // 行の最後の小節、または全体の最後の小節の場合は必ず描画
-    bool isLastInRow = ((measure.measureIndex + 1) % measuresPerRow == 0);
     bool isLastMeasure = (measure.measureIndex == sequencerGrid->getNumBars() - 1);
     
-    if (isLastInRow || isLastMeasure)
+    if (measure.isLastInRow || isLastMeasure)
     {
         g.drawLine(measure.bounds.getRight(), measure.bounds.getY(), 
                   measure.bounds.getRight(), measure.bounds.getBottom(), 1.0f);
@@ -709,6 +753,35 @@ void SheetMusicWindow::ContentComponent::OverviewSheetComponent::updateCurrentPl
     // 現在の再生位置から小節を特定
     // この実装は簡略化されており、実際の再生位置取得ロジックに応じて調整が必要
     currentPlayingMeasure = -1; // 再生していない場合
+}
+
+// ユーザー設定改行の管理メソッド（将来の拡張用）
+void SheetMusicWindow::ContentComponent::OverviewSheetComponent::setUserLineBreakAfterMeasure(int measureIndex, bool shouldBreak)
+{
+    if (shouldBreak)
+    {
+        userDefinedLineBreaks.insert(measureIndex);
+    }
+    else
+    {
+        userDefinedLineBreaks.erase(measureIndex);
+    }
+    
+    // レイアウトを再計算
+    updateMeasureLayout();
+}
+
+bool SheetMusicWindow::ContentComponent::OverviewSheetComponent::hasUserLineBreakAfterMeasure(int measureIndex) const
+{
+    return userDefinedLineBreaks.find(measureIndex) != userDefinedLineBreaks.end();
+}
+
+void SheetMusicWindow::ContentComponent::OverviewSheetComponent::clearAllUserLineBreaks()
+{
+    userDefinedLineBreaks.clear();
+    
+    // レイアウトを再計算
+    updateMeasureLayout();
 }
 
 //==============================================================================
