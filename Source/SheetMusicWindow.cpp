@@ -151,13 +151,20 @@ SheetMusicWindow::ContentComponent::OverviewSheetComponent::OverviewSheetCompone
     measuresPerRowCombo.onChange = [this]() {
         measuresPerRow = measuresPerRowCombo.getSelectedId();
         updateMeasureLayout();
-        repaint();
+        if (scrollableContent)
+            scrollableContent->updateContentSize();
     };
     addAndMakeVisible(measuresPerRowCombo);
     
     measuresPerRowLabel.setText("BarsPerRow:", juce::dontSendNotification);
     measuresPerRowLabel.setColour(juce::Label::textColourId, juce::Colours::black);
     addAndMakeVisible(measuresPerRowLabel);
+    
+    // スクロール可能なコンテンツを作成
+    scrollableContent = std::make_unique<ScrollableContent>(this);
+    viewport.setViewedComponent(scrollableContent.get(), false);
+    viewport.setScrollBarsShown(true, false); // 縦スクロールのみ表示
+    addAndMakeVisible(viewport);
     
     // 初期レイアウト計算
     updateMeasureLayout();
@@ -175,7 +182,11 @@ void SheetMusicWindow::ContentComponent::OverviewSheetComponent::timerCallback()
 {
     // 定期的にレイアウトを更新して再描画
     updateMeasureLayout();
-    repaint();
+    if (scrollableContent)
+    {
+        scrollableContent->updateContentSize();
+        scrollableContent->repaint();
+    }
 }
 
 void SheetMusicWindow::ContentComponent::OverviewSheetComponent::resized()
@@ -196,8 +207,13 @@ void SheetMusicWindow::ContentComponent::OverviewSheetComponent::resized()
     // controlsArea.removeFromLeft(20); // スペーサー
     // 他の設定項目をここに追加可能
     
+    // 残りのエリアをViewportに割り当て
+    viewport.setBounds(area);
+    
     // レイアウトを再計算
     updateMeasureLayout();
+    if (scrollableContent)
+        scrollableContent->updateContentSize();
 }
 
 void SheetMusicWindow::ContentComponent::OverviewSheetComponent::updateMeasureLayout()
@@ -206,20 +222,32 @@ void SheetMusicWindow::ContentComponent::OverviewSheetComponent::updateMeasureLa
         return;
         
     calculateMeasureBoxes();
+    if (scrollableContent)
+        scrollableContent->updateContentSize();
 }
 
 void SheetMusicWindow::ContentComponent::OverviewSheetComponent::calculateMeasureBoxes()
 {
     rehearsalSections.clear();
     
+    if (!sequencerGrid)
+        return;
+        
     int numBars = sequencerGrid->getNumBars();
     if (numBars == 0)
         return;
     
-    // 利用可能な描画領域を計算
-    auto drawingArea = getLocalBounds().withTrimmedTop(50); // UI設定エリア(40px) + マージン(10px)
-    int availableWidth = drawingArea.getWidth() - (measureBoxMargin * 2);
+    // 利用可能な描画領域を計算（Viewportのサイズを使用）
+    auto drawingArea = viewport.getLocalBounds().withTrimmedTop(10); // マージン(10px)
+    int availableWidth = drawingArea.getWidth() - (measureBoxMargin * 2) - REHEARSAL_MARK_WIDTH;
     int measureBoxWidth = (availableWidth - (measuresPerRow - 1) * 5) / measuresPerRow; // 5pxは小節間の隙間
+    
+    // スクロールバーの幅を考慮
+    if (viewport.isVerticalScrollBarShown())
+    {
+        availableWidth -= viewport.getScrollBarThickness();
+        measureBoxWidth = (availableWidth - (measuresPerRow - 1) * 5) / measuresPerRow;
+    }
     
     // 行ベース管理
     int currentRow = 0;
@@ -243,7 +271,8 @@ void SheetMusicWindow::ContentComponent::OverviewSheetComponent::calculateMeasur
         else
         {
             auto prevBarProps = sequencerGrid->getBarProperties(i - 1);
-            needNewSection = (rehearsalMark != prevBarProps.rehearsalMark);
+            // リハーサルマークが空ではなく、かつ前の小節と異なる場合のみ新しいセクション
+            needNewSection = (!rehearsalMark.isEmpty() && rehearsalMark != prevBarProps.rehearsalMark);
         }
         
         if (needNewSection)
@@ -254,27 +283,10 @@ void SheetMusicWindow::ContentComponent::OverviewSheetComponent::calculateMeasur
                 rehearsalSections.push_back(currentSection);
             }
             
-            // 新しいセクション開始
+            // 新しいセクション開始（改行は後で判定）
             currentSection = RehearsalSection();
             currentSection.markName = rehearsalMark.isEmpty() ? "" : rehearsalMark;
             currentSection.startMeasure = i;
-            
-            // リハーサルマークがある場合は行を進める
-            if (!rehearsalMark.isEmpty())
-            {
-                currentRow++; // リハーサルマーク用の行
-                
-                // リハーサルマークの描画位置を設定
-                int currentY = drawingArea.getY() + currentRow * ROW_HEIGHT;
-                currentSection.bounds = juce::Rectangle<int>(
-                    measureBoxMargin, 
-                    currentY + REHEARSAL_OFFSET, 
-                    availableWidth, 
-                    rehearsalMarkHeight
-                );
-                
-                currentRow++; // リハーサルマーク後の改行
-            }
         }
         
         // 小節ボックスを作成
@@ -327,7 +339,7 @@ void SheetMusicWindow::ContentComponent::OverviewSheetComponent::calculateMeasur
             }
         }
         
-        // ループマーカー情報
+        // ループマーカー情報を設定
         measureBox.hasLoopMarker = sequencerGrid->hasLoopMarker(i);
         if (measureBox.hasLoopMarker)
         {
@@ -338,15 +350,18 @@ void SheetMusicWindow::ContentComponent::OverviewSheetComponent::calculateMeasur
         int measureIndexInSection = currentSection.measures.size();
         int colInRow = measureIndexInSection % measuresPerRow;
         
-        // 4小節ごとに改行
-        if (colInRow == 0 && measureIndexInSection > 0)
+        // 改行条件：
+        // 1. 4小節ごと（measuresPerRowに達した時）
+        // 2. 新しいリハーサルセクションの開始時（ただし最初のセクションは除く）
+        if ((colInRow == 0 && measureIndexInSection > 0) || 
+            (needNewSection && !rehearsalSections.empty()))
         {
             currentRow++;
         }
         
-        // 小節ボックスの位置を計算
+        // 小節ボックスの位置を計算（リハーサルマークエリアの右側に配置）
         int currentY = drawingArea.getY() + currentRow * ROW_HEIGHT;
-        int measureX = measureBoxMargin + colInRow * (measureBoxWidth + 5);
+        int measureX = measureBoxMargin + REHEARSAL_MARK_WIDTH + colInRow * (measureBoxWidth + 5);
         int measureY = currentY + DO_RELATION_HEIGHT; // DoRelation表示エリアの下に配置
         
         measureBox.bounds = juce::Rectangle<int>(measureX, measureY, measureBoxWidth, measureBoxHeight);
@@ -361,31 +376,6 @@ void SheetMusicWindow::ContentComponent::OverviewSheetComponent::calculateMeasur
     // 最後のセクションを保存
     if (!currentSection.measures.empty())
     {
-        // セクションの境界を更新（リハーサルマークがない場合は最初の小節から）
-        if (currentSection.markName.isEmpty())
-        {
-            auto firstMeasure = currentSection.measures.front();
-            auto lastMeasure = currentSection.measures.back();
-            
-            currentSection.bounds = juce::Rectangle<int>(
-                measureBoxMargin, 
-                firstMeasure.bounds.getY() - DO_RELATION_HEIGHT, 
-                availableWidth, 
-                lastMeasure.bounds.getBottom() - (firstMeasure.bounds.getY() - DO_RELATION_HEIGHT) + 10
-            );
-        }
-        else
-        {
-            // リハーサルマークがある場合は既に設定済み、高さのみ調整
-            if (!currentSection.measures.empty())
-            {
-                auto lastMeasure = currentSection.measures.back();
-                currentSection.bounds.setHeight(
-                    lastMeasure.bounds.getBottom() - currentSection.bounds.getY() + 10
-                );
-            }
-        }
-        
         rehearsalSections.push_back(currentSection);
     }
 }
@@ -469,28 +459,20 @@ void SheetMusicWindow::ContentComponent::OverviewSheetComponent::paint(juce::Gra
     // 背景を塗りつぶし
     g.fillAll(juce::Colours::white);
     
-    // UI設定エリアも白背景のまま（特別な背景色は不要）
-    // auto uiArea = getLocalBounds().removeFromTop(40);
-    // g.setColour(juce::Colours::lightgrey.withAlpha(0.3f));
-    // g.fillRect(uiArea);
+    // UI設定エリアの背景を描画
+    auto uiArea = getLocalBounds().removeFromTop(40);
+    g.setColour(juce::Colours::white);
+    g.fillRect(uiArea);
     
-    // UI設定エリアの境界線を描画
-    g.setColour(juce::Colours::grey);
-    g.drawLine(0, 40, getWidth(), 40, 1.0f);
-    
-    // 現在の再生位置を更新
-    updateCurrentPlayingMeasure();
-    
-    // リハーサルセクションを描画
-    for (const auto& section : rehearsalSections)
-    {
-        drawRehearsalSection(g, section);
-    }
+    // UI設定エリアの境界線は描画しない（ユーザー要求通り）
 }
 
 void SheetMusicWindow::ContentComponent::OverviewSheetComponent::drawRehearsalSection(juce::Graphics& g, const RehearsalSection& section)
 {
-    // リハーサルマークを描画（既に[]が含まれている場合は追加しない）
+    if (section.measures.empty())
+        return;
+    
+    // リハーサルマークを各行の左側に描画（リハーサルセクションの最初の小節がある行のみ）
     if (!section.markName.isEmpty())
     {
         g.setColour(juce::Colours::black);
@@ -503,7 +485,21 @@ void SheetMusicWindow::ContentComponent::OverviewSheetComponent::drawRehearsalSe
             displayMark = "[" + displayMark + "]";
         }
         
-        g.drawText(displayMark, section.bounds, juce::Justification::left);
+        // リハーサルセクションの最初の小節がある行にのみリハーサルマークを描画
+        for (const auto& measure : section.measures)
+        {
+            if (measure.isFirstInRehearsalSection)
+            {
+                // リハーサルマークを行の左側に描画
+                int markX = measureBoxMargin;
+                int markY = measure.bounds.getY() + (measureBoxHeight - 20) / 2; // 小節ボックスの中央に合わせる
+                
+                g.drawText(displayMark, markX, markY, REHEARSAL_MARK_WIDTH - 5, 20, 
+                          juce::Justification::centred);
+                
+                break; // 最初の小節のみ処理して終了
+            }
+        }
     }
     
     // DoRelation情報を描画（各行の上部に）
@@ -649,11 +645,11 @@ void SheetMusicWindow::ContentComponent::OverviewSheetComponent::drawChords(juce
 
 void SheetMusicWindow::ContentComponent::OverviewSheetComponent::mouseDown(const juce::MouseEvent& event)
 {
-    auto* measureBox = findMeasureBoxAt(event.getPosition());
-    if (measureBox)
-    {
-        jumpToMeasure(measureBox->measureIndex);
-    }
+    // UI設定エリアのクリックは無視
+    if (event.getPosition().getY() < 40)
+        return;
+    
+    // Viewport内のクリックはScrollableContentが処理するため、ここでは何もしない
 }
 
 SheetMusicWindow::ContentComponent::OverviewSheetComponent::MeasureBox* 
@@ -698,6 +694,80 @@ void SheetMusicWindow::ContentComponent::OverviewSheetComponent::updateCurrentPl
     // 現在の再生位置から小節を特定
     // この実装は簡略化されており、実際の再生位置取得ロジックに応じて調整が必要
     currentPlayingMeasure = -1; // 再生していない場合
+}
+
+//==============================================================================
+// OverviewSheetComponent::ScrollableContent の実装
+//==============================================================================
+
+SheetMusicWindow::ContentComponent::OverviewSheetComponent::ScrollableContent::ScrollableContent(OverviewSheetComponent* parent)
+    : parentComponent(parent)
+{
+}
+
+SheetMusicWindow::ContentComponent::OverviewSheetComponent::ScrollableContent::~ScrollableContent()
+{
+}
+
+void SheetMusicWindow::ContentComponent::OverviewSheetComponent::ScrollableContent::paint(juce::Graphics& g)
+{
+    if (!parentComponent)
+        return;
+    
+    // 背景を塗りつぶし
+    g.fillAll(juce::Colours::white);
+    
+    // 現在の再生位置を更新
+    parentComponent->updateCurrentPlayingMeasure();
+    
+    // リハーサルセクションを描画
+    for (const auto& section : parentComponent->rehearsalSections)
+    {
+        parentComponent->drawRehearsalSection(g, section);
+    }
+}
+
+void SheetMusicWindow::ContentComponent::OverviewSheetComponent::ScrollableContent::resized()
+{
+    updateContentSize();
+}
+
+void SheetMusicWindow::ContentComponent::OverviewSheetComponent::ScrollableContent::mouseDown(const juce::MouseEvent& event)
+{
+    if (!parentComponent)
+        return;
+    
+    // マウスクリックイベントを親コンポーネントに転送
+    auto* measureBox = parentComponent->findMeasureBoxAt(event.getPosition());
+    if (measureBox)
+    {
+        parentComponent->jumpToMeasure(measureBox->measureIndex);
+    }
+}
+
+void SheetMusicWindow::ContentComponent::OverviewSheetComponent::ScrollableContent::updateContentSize()
+{
+    if (!parentComponent || parentComponent->rehearsalSections.empty())
+    {
+        setSize(getParentWidth(), 100);
+        return;
+    }
+    
+    // 最後のセクションの最後の小節から必要な高さを計算
+    int maxY = 0;
+    for (const auto& section : parentComponent->rehearsalSections)
+    {
+        for (const auto& measure : section.measures)
+        {
+            int measureBottom = measure.bounds.getBottom() + 30; // 余白を追加
+            maxY = juce::jmax(maxY, measureBottom);
+        }
+    }
+    
+    // 最小高さを確保
+    maxY = juce::jmax(maxY, 200);
+    
+    setSize(getParentWidth(), maxY);
 }
 
 //==============================================================================

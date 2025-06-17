@@ -72,6 +72,26 @@ public:
     void updateMeasureLayout();
     
 private:
+    // スクロール可能なコンテンツコンポーネント
+    class ScrollableContent : public juce::Component
+    {
+    public:
+        ScrollableContent(OverviewSheetComponent* parent);
+        ~ScrollableContent() override;
+        
+        void paint(juce::Graphics& g) override;
+        void resized() override;
+        void mouseDown(const juce::MouseEvent& event) override;
+        
+        // コンテンツサイズを更新
+        void updateContentSize();
+        
+    private:
+        OverviewSheetComponent* parentComponent;
+        
+        JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ScrollableContent)
+    };
+    
     // 小節ボックス情報構造体
     struct MeasureBox
     {
@@ -107,6 +127,10 @@ private:
     juce::ComboBox measuresPerRowCombo;
     juce::Label measuresPerRowLabel;
     
+    // スクロール関連
+    juce::Viewport viewport;
+    std::unique_ptr<ScrollableContent> scrollableContent;
+    
     // レイアウト設定
     int measuresPerRow = 4;
     int measureBoxHeight = 80;
@@ -117,6 +141,7 @@ private:
     static constexpr int ROW_HEIGHT = 120;           // 1行の高さ
     static constexpr int DO_RELATION_HEIGHT = 20;    // DoRelation表示エリアの高さ
     static constexpr int REHEARSAL_OFFSET = 5;       // リハーサルマーク表示のオフセット
+    static constexpr int REHEARSAL_MARK_WIDTH = 80;  // リハーサルマーク表示エリアの幅
     
     // データ
     std::vector<RehearsalSection> rehearsalSections;
