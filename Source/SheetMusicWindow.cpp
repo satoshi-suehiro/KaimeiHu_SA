@@ -381,8 +381,8 @@ void SheetMusicWindow::ContentComponent::OverviewSheetComponent::calculateMeasur
         // 拍子情報
         if (measureBox.hasTimeSignatureChange)
         {
-            measureBox.timeSignature = juce::String(barProps.numerator) + "/" + 
-                                     juce::String(static_cast<int>(barProps.denominator));
+            // 拍子情報は drawTimeSignature 関数内で直接 BarProperties から取得するため、
+            // ここでは文字列を作成する必要がない
         }
         
         // DoRelation情報
@@ -708,14 +708,67 @@ void SheetMusicWindow::ContentComponent::OverviewSheetComponent::drawMeasureNumb
 
 void SheetMusicWindow::ContentComponent::OverviewSheetComponent::drawTimeSignature(juce::Graphics& g, const MeasureBox& measure)
 {
-    if (!measure.hasTimeSignatureChange || measure.timeSignature.isEmpty())
+    if (!measure.hasTimeSignatureChange)
         return;
-        
-    g.setColour(juce::Colours::darkred);
-    g.setFont(juce::Font(12.0f));
+
+    auto convertDenominatorToNoteValue = [](TimeSignatureDenominator denominator) -> int {
+        switch (denominator) {
+            case TimeSignatureDenominator::WHOLE_NOTE:      return 1;
+            case TimeSignatureDenominator::HALF_NOTE:       return 2;
+            case TimeSignatureDenominator::QUARTER_NOTE:    return 4;
+            case TimeSignatureDenominator::EIGHTH_NOTE:     return 8;
+            case TimeSignatureDenominator::SIXTEENTH_NOTE:  return 16;
+            case TimeSignatureDenominator::THIRTY_SECOND_NOTE: return 32;
+            default: return 4;
+        }
+    };
+
+    // 時刻記号データを取得
+    BarProperties barProperties = sequencerGrid->getBarProperties(measure.measureIndex);
+    int numeratorValue = barProperties.numerator;
+    int denominatorValue = convertDenominatorToNoteValue(barProperties.denominator);
     
-    g.drawText(measure.timeSignature, measure.bounds.getX() + 5, measure.bounds.getY() + 5, 
-              40, 20, juce::Justification::left);
+    // フォント設定
+    g.setFont(juce::Font((float)(measureBoxHeight / 2), juce::Font::bold));
+    g.setColour(juce::Colours::black);
+    
+    // 基本的な配置設定
+    int measureX = measure.bounds.getX();
+    int measureY = measure.bounds.getY();
+    int measureBoxWidth = measure.bounds.getWidth();
+    int measureBoxHeight = measure.bounds.getHeight();
+    
+    // 数字の縦幅を小節ボックスの半分に設定
+    int numberHeight = measureBoxHeight / 2;
+    
+    // 分子のy中点：measureY + 1/4 * measureBoxHeight
+    int numeratorCenterY = measureY + measureBoxHeight / 4;
+    int numeratorY = numeratorCenterY - numberHeight / 2;
+    
+    // 分母のy中点：measureY + 3/4 * measureBoxHeight  
+    int denominatorCenterY = measureY + (3 * measureBoxHeight) / 4;
+    int denominatorY = denominatorCenterY - numberHeight / 2;
+    
+    int timeSignatureWidth = TIME_SIGNATURE_WIDTH;
+    int numberCenterX = measureX + timeSignatureWidth / 2;  // 小節の左端に配置
+    int numberX = numberCenterX - timeSignatureWidth / 2;
+    
+    // 横幅50%縮小のtransformを適用
+    juce::AffineTransform scaleTransform = juce::AffineTransform::scale(0.5f, 1.0f, (float)numberCenterX, (float)measureY);
+    
+    // 分子を描画
+    g.addTransform(scaleTransform);
+    g.drawText(juce::String(numeratorValue), 
+               numberX, numeratorY, timeSignatureWidth, numberHeight,
+               juce::Justification::centred, false);
+    
+    // 分母を描画
+    g.drawText(juce::String(denominatorValue),
+               numberX, denominatorY, timeSignatureWidth, numberHeight,
+               juce::Justification::centred, false);
+    
+    // transformを元に戻す
+    g.addTransform(scaleTransform.inverted());
 }
 
 void SheetMusicWindow::ContentComponent::OverviewSheetComponent::drawLoopMarker(juce::Graphics& g, const MeasureBox& measure)

@@ -166,15 +166,16 @@ private:
     
     // レイアウト設定
     int measuresPerRow = 4;
-    int measureBoxHeight = 80;
+    int measureBoxHeight = 60;  // 80から60に縮小
     int measureBoxMargin = 10;
     int rehearsalMarkHeight = 30;
     
     // 行ベースレイアウト定数
-    static constexpr int ROW_HEIGHT = 120;           // 1行の高さ
+    static constexpr int ROW_HEIGHT = 100;           // 120から100に縮小
     static constexpr int DO_RELATION_HEIGHT = 20;    // DoRelation表示エリアの高さ
     static constexpr int REHEARSAL_OFFSET = 5;       // リハーサルマーク表示のオフセット
     static constexpr int REHEARSAL_MARK_WIDTH = 80;  // リハーサルマーク表示エリアの幅
+    static constexpr int TIME_SIGNATURE_WIDTH = 20;  // 時刻記号の幅（小節幅の1/10の固定値）
     
     // データ
     std::vector<RehearsalSection> rehearsalSections;
