@@ -428,12 +428,12 @@ void SheetMusicWindow::ContentComponent::OverviewSheetComponent::calculateMeasur
         {
             // ワイド表示の場合：その行の小節数で画面幅を分割
             int measuresInThisRow = measuresPerRowArray[currentRow];
-            measureBoxWidth = (availableWidth - (measuresInThisRow - 1) * 5) / measuresInThisRow;
+            measureBoxWidth = (availableWidth) / measuresInThisRow;
         }
         else
         {
             // 通常表示の場合：設定された行最大小節数で分割
-            measureBoxWidth = (availableWidth - (measuresPerRow - 1) * 5) / measuresPerRow;
+            measureBoxWidth = (availableWidth) / measuresPerRow;
         }
         
         // 小節ボックスの位置を計算（リハーサルマークエリアの右側に配置）
@@ -753,22 +753,29 @@ void SheetMusicWindow::ContentComponent::OverviewSheetComponent::drawTimeSignatu
     int numberCenterX = measureX + timeSignatureWidth / 2;  // 小節の左端に配置
     int numberX = numberCenterX - timeSignatureWidth / 2;
     
-    // 横幅50%縮小のtransformを適用
-    juce::AffineTransform scaleTransform = juce::AffineTransform::scale(0.5f, 1.0f, (float)numberCenterX, (float)measureY);
+    // 数値描画のヘルパー関数
+    auto drawTimeSignatureNumber = [&](int value, int y) {
+        bool isTwoDigits = value >= 10;
+        
+        // 2桁の場合はより広い描画エリアとより大きなスケールを使用
+        int drawingWidth = isTwoDigits ? (timeSignatureWidth * 2) : timeSignatureWidth;
+        float scaleRatio = isTwoDigits ? 0.6f : 0.5f;  // 2桁の場合は60%、1桁の場合は50%
+        
+        // 描画位置を2桁の場合は左にずらす
+        int drawingX = isTwoDigits ? (numberX - timeSignatureWidth / 2) : numberX;
+        
+        juce::AffineTransform transform = juce::AffineTransform::scale(scaleRatio, 1.0f, (float)numberCenterX, (float)measureY);
+        
+        g.addTransform(transform);
+        g.drawText(juce::String(value), 
+                   drawingX, y, drawingWidth, numberHeight,
+                   juce::Justification::centred, false);
+        g.addTransform(transform.inverted());
+    };
     
-    // 分子を描画
-    g.addTransform(scaleTransform);
-    g.drawText(juce::String(numeratorValue), 
-               numberX, numeratorY, timeSignatureWidth, numberHeight,
-               juce::Justification::centred, false);
-    
-    // 分母を描画
-    g.drawText(juce::String(denominatorValue),
-               numberX, denominatorY, timeSignatureWidth, numberHeight,
-               juce::Justification::centred, false);
-    
-    // transformを元に戻す
-    g.addTransform(scaleTransform.inverted());
+    // 分子と分母を描画
+    drawTimeSignatureNumber(numeratorValue, numeratorY);
+    drawTimeSignatureNumber(denominatorValue, denominatorY);
 }
 
 void SheetMusicWindow::ContentComponent::OverviewSheetComponent::drawLoopMarker(juce::Graphics& g, const MeasureBox& measure)

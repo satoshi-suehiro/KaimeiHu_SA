@@ -175,7 +175,7 @@ private:
     static constexpr int DO_RELATION_HEIGHT = 20;    // DoRelation表示エリアの高さ
     static constexpr int REHEARSAL_OFFSET = 5;       // リハーサルマーク表示のオフセット
     static constexpr int REHEARSAL_MARK_WIDTH = 80;  // リハーサルマーク表示エリアの幅
-    static constexpr int TIME_SIGNATURE_WIDTH = 20;  // 時刻記号の幅（小節幅の1/10の固定値）
+    static constexpr int TIME_SIGNATURE_WIDTH = 25;  // 時刻記号の幅（小節幅の1/10の固定値）
     
     // データ
     std::vector<RehearsalSection> rehearsalSections;
