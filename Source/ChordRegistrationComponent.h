@@ -178,6 +178,9 @@ public:
     // コード検索メソッド（public）
     Chord* getChordAt(int tick, int row);
     
+    // コードフォーマット（public）
+    juce::String formatChordText(const Chord& chord) const;
+    
     // グリッドサイズ更新
     void updateGridSize();
     
@@ -250,9 +253,6 @@ private:
     
     // ユーティリティメソッド
     Chord* findChordAt(int tick, int row);
-    
-    // テキスト表示用
-    juce::String formatChordText(const Chord& chord) const;
     
     // 定数
     static constexpr int ROW_HEIGHT = 50;

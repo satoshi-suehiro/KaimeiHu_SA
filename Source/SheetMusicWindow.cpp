@@ -465,51 +465,48 @@ void SheetMusicWindow::ContentComponent::OverviewSheetComponent::analyzeChordsFo
 {
     if (!chordRegistration)
         return;
-        
-    auto barProps = sequencerGrid->getBarProperties(measure.measureIndex);
-    int beatsPerBar = barProps.numerator;
     
     measure.chordNames.clear();
     measure.chordBounds.clear();
     
-    juce::String previousChord = "";
+    auto barProps = sequencerGrid->getBarProperties(measure.measureIndex);
+    int measureStartTick = sequencerGrid->getTickPositionForBar(measure.measureIndex);
+    int measureEndTick = measureStartTick + barProps.getTotalTicks();
     
-    for (int beat = 0; beat < beatsPerBar; ++beat)
+    // ChordRegistrationComponentから全コードを取得し、この小節に含まれるものを抽出
+    for (const auto& chord : chordRegistration->chords)
     {
-        juce::String dominantChord = getDominantChordForBeat(measure.measureIndex, beat);
+        // メインコード行（row 0）のみを対象とする
+        if (chord.row != 0) continue;
         
-        // 前の拍と同じコードの場合はスキップ
-        if (dominantChord == previousChord)
+        // コードがこの小節と重複しているかチェック
+        if (chord.startTick < measureEndTick && chord.endTick > measureStartTick)
         {
-            measure.chordNames.push_back(""); // 空文字列で表示しないことを示す
+            // 小節内でのコードの開始・終了位置を計算（小節境界でクリップ）
+            int chordStartInMeasure = juce::jmax(chord.startTick, measureStartTick);
+            int chordEndInMeasure = juce::jmin(chord.endTick, measureEndTick);
+            
+            // 時刻署名オフセットを考慮した小節内での位置計算
+            int timeSignatureOffset = TIME_SIGNATURE_WIDTH;
+            int availableWidth = measure.bounds.getWidth() - timeSignatureOffset;
+            
+            // 小節内でのコード位置を0-1の比率で計算
+            float startRatio = (float)(chordStartInMeasure - measureStartTick) / (float)barProps.getTotalTicks();
+            float endRatio = (float)(chordEndInMeasure - measureStartTick) / (float)barProps.getTotalTicks();
+            
+            // 実際のピクセル座標に変換
+            int chordStartX = measure.bounds.getX() + timeSignatureOffset + (int)(startRatio * availableWidth);
+            int chordEndX = measure.bounds.getX() + timeSignatureOffset + (int)(endRatio * availableWidth);
+            int chordWidth = chordEndX - chordStartX;
+            
+            // Y位置は小節ボックスの縦幅の真ん中
+            int chordY = measure.bounds.getY() + measure.bounds.getHeight() / 2 - (measure.bounds.getHeight() / 4); // フォント高さの半分を考慮
+            int chordHeight = measure.bounds.getHeight() / 2; // フォント高さ
+            
+            // 正しいフォーマットされたコード名を使用
+            measure.chordNames.push_back(chordRegistration->formatChordText(chord));
+            measure.chordBounds.push_back(juce::Rectangle<int>(chordStartX, chordY, chordWidth, chordHeight));
         }
-        else
-        {
-            measure.chordNames.push_back(dominantChord);
-            previousChord = dominantChord;
-        }
-        
-        // コードの描画範囲を計算
-        int beatStartX = measure.bounds.getX() + (beat * measure.bounds.getWidth()) / beatsPerBar;
-        int beatEndX = measure.bounds.getX() + ((beat + 1) * measure.bounds.getWidth()) / beatsPerBar;
-        
-        // 後続の拍で同じコードが続く場合は範囲を拡張
-        int extendedEndX = beatEndX;
-        for (int nextBeat = beat + 1; nextBeat < beatsPerBar; ++nextBeat)
-        {
-            juce::String nextChord = getDominantChordForBeat(measure.measureIndex, nextBeat);
-            if (nextChord == dominantChord)
-            {
-                extendedEndX = measure.bounds.getX() + ((nextBeat + 1) * measure.bounds.getWidth()) / beatsPerBar;
-            }
-            else
-            {
-                break;
-            }
-        }
-        
-        measure.chordBounds.push_back(juce::Rectangle<int>(beatStartX, measure.bounds.getY() + 20, 
-                                                         extendedEndX - beatStartX, 20));
     }
 }
 
@@ -793,16 +790,35 @@ void SheetMusicWindow::ContentComponent::OverviewSheetComponent::drawLoopMarker(
 
 void SheetMusicWindow::ContentComponent::OverviewSheetComponent::drawChords(juce::Graphics& g, const MeasureBox& measure)
 {
-    g.setColour(juce::Colours::darkgreen);
-    g.setFont(juce::Font(10.0f));
+    if (measure.chordNames.empty() || measure.chordBounds.empty())
+        return;
+
+    // フォントの色を黒に設定
+    g.setColour(juce::Colours::black);
+    
+    // フォントサイズを小節ボックスの高さの半分に設定し、太字にする
+    juce::Font chordFont(measureBoxHeight / 2);
+    chordFont.setBold(true);
+    g.setFont(chordFont);
     
     for (size_t i = 0; i < measure.chordNames.size() && i < measure.chordBounds.size(); ++i)
     {
-        if (!measure.chordNames[i].isEmpty())
-        {
-            g.drawText(measure.chordNames[i], measure.chordBounds[i], 
-                      juce::Justification::left, true);
-        }
+        auto chordBounds = measure.chordBounds[i];
+        
+        // 既にフォーマット済みのコード名を使用
+        juce::String formattedChordName = measure.chordNames[i];
+        
+        // 50%水平スケールを適用してテキストを描画（位置は元のまま）
+        juce::Graphics::ScopedSaveState saveState(g);
+        
+        // テキストの描画領域内でのみ50%スケールを適用
+        g.reduceClipRegion(chordBounds);
+        g.addTransform(juce::AffineTransform::scale(0.5f, 1.0f).translated(chordBounds.getX(), 0));
+        
+        // スケール適用後の描画領域を調整（文字が収まるように幅を2倍に）
+        auto scaledBounds = chordBounds.withWidth(chordBounds.getWidth() * 2).withX(0);
+        
+        g.drawText(formattedChordName, scaledBounds, juce::Justification::centredLeft, true);
     }
 }
 
