@@ -1134,96 +1134,376 @@ void SheetMusicWindow::ContentComponent::OverviewSheetComponent::ScrollableConte
 //==============================================================================
 
 SheetMusicWindow::ContentComponent::ChordMelodySheetComponent::ChordMelodySheetComponent(MainComponent* mainComp, SequencerGrid* sequencer, ChordRegistrationComponent* chordReg)
-    : mainComponent(mainComp), sequencerGrid(sequencer), chordRegistration(chordReg)
+    : mainComponent(mainComp), sequencerGrid(sequencer), chordRegistration(chordReg),
+      scrollableContent(std::make_unique<ScrollableContent>(this))
 {
-    // 個別のタイマーは不要（親のContentComponentが管理）
+    // ズームスライダーの設定
+    zoomSlider.setRange(0.1, 3.0, 0.1);
+    zoomSlider.setValue(1.0);
+    zoomSlider.setSliderStyle(juce::Slider::LinearHorizontal);
+    zoomSlider.setTextBoxStyle(juce::Slider::TextBoxRight, false, 50, 20);
+    zoomSlider.onValueChange = [this] { updateZoom(); };
+    addAndMakeVisible(zoomSlider);
+    
+    // ズームラベルの設定
+    zoomLabel.setText("Zoom:", juce::dontSendNotification);
+    zoomLabel.attachToComponent(&zoomSlider, true);
+    addAndMakeVisible(zoomLabel);
+    
+    // ビューポートの設定
+    viewport.setViewedComponent(scrollableContent.get(), false);
+    addAndMakeVisible(viewport);
+    
+    // 初期サイズ設定
+    updateZoom();
+    
+    // 50msタイマーを開始
+    startTimer(50);
 }
 
 SheetMusicWindow::ContentComponent::ChordMelodySheetComponent::~ChordMelodySheetComponent()
 {
-    // 個別のタイマーは使用していないため、stopTimer()は不要
+    stopTimer();
 }
 
 void SheetMusicWindow::ContentComponent::ChordMelodySheetComponent::paint(juce::Graphics& g)
 {
     g.fillAll(juce::Colours::white);
-    
-    // 共通楽曲情報の描画
-    auto bounds = getLocalBounds();
-    auto headerArea = bounds.removeFromTop(180); // ヘッダーエリアを拡大
-    
-    // タイトル
-    g.setColour(juce::Colours::black);
-    g.setFont(28.0f);
-    auto titleArea = headerArea.removeFromTop(40);
-    g.drawText("Title", titleArea, juce::Justification::centred);
-    
-    // アーティスト/作曲者
-    g.setFont(18.0f);
-    g.setColour(juce::Colours::darkgrey);
-    auto artistArea = headerArea.removeFromTop(30);
-    g.drawText("Artist", artistArea, juce::Justification::centred);
-    
-    // 説明文エリア（現在は空）
-    auto descriptionArea = headerArea.removeFromTop(30);
-    g.setFont(14.0f);
-    g.drawText("", descriptionArea, juce::Justification::centred);
-    
-    // 楽曲情報（Tempo, Bars, Global Do）を一つのテキストとして表示
-    g.setFont(16.0f);
-    g.setColour(juce::Colours::black);
-    auto infoArea = headerArea.removeFromTop(60);
-    
-    if (mainComponent != nullptr)
-    {
-        static const char* noteNames[] = { "C", "C#/Db", "D", "D#/Eb", "E", "F", "F#/Gb", "G", "G#/Ab", "A", "A#/Bb", "B" };
-        int globalBasePitch = mainComponent->getGlobalBasePitch();
-        
-        juce::String infoText = "Tempo: " + juce::String((int)mainComponent->getTempo()) + 
-                               ",   Bars: " + juce::String(sequencerGrid->getNumBars()) +
-                               ",   Global Do: " + juce::String(noteNames[globalBasePitch]);
-        
-        g.drawText(infoText, infoArea, juce::Justification::centred);
-    }
-    
-    // 区切り線
-    g.setColour(juce::Colours::lightgrey);
-    g.drawHorizontalLine(180, 0, getWidth());
-    
-    // タブ固有のタイトル
-    g.setColour(juce::Colours::black);
-    g.setFont(24.0f);
-    g.drawText("Chord + Melody Sheet", bounds.removeFromTop(60), juce::Justification::centred);
-    
-    g.setFont(18.0f);
-    g.setColour(juce::Colours::darkgrey);
-    g.drawText("Under Development", bounds, juce::Justification::centred);
-    
-    // 開発中の説明テキスト
-    g.setFont(14.0f);
-    auto textArea = bounds.reduced(50);
-    textArea.removeFromTop(100);
-    
-    juce::String description = 
-        "This sheet displays chord progressions and melody lines.\n\n"
-        "Contents include:\n"
-        "• Chord symbols with KaimeiHu notation\n"
-        "• Melody line with note names\n"
-        "• Rhythm notation\n"
-        "• Key changes and modulations\n"
-        "• Chord tensions and extensions";
-    
-    g.drawText(description, textArea, juce::Justification::topLeft);
 }
 
 void SheetMusicWindow::ContentComponent::ChordMelodySheetComponent::resized()
 {
+    auto bounds = getLocalBounds();
+    
+    // 上部のコントロールエリア
+    auto controlArea = bounds.removeFromTop(40);
+    controlArea.removeFromLeft(10);
+    
+    zoomLabel.setBounds(controlArea.removeFromLeft(50));
+    zoomSlider.setBounds(controlArea.removeFromLeft(200));
+    controlArea.removeFromLeft(20);
+    
+    // 残りの領域をビューポートに割り当て
+    viewport.setBounds(bounds);
+    
+    // スクロール可能コンテンツのサイズを更新
+    if (scrollableContent && sequencerGrid)
+    {
+        int totalTicks = sequencerGrid->getTotalTicks();
+        int contentWidth = static_cast<int>(totalTicks * pixelsPerTick) + 100;
+        scrollableContent->setSize(contentWidth, STAFF_HEIGHT + INFO_AREA_HEIGHT);
+    }
+    
+    updateScrollPosition();
 }
 
 void SheetMusicWindow::ContentComponent::ChordMelodySheetComponent::timerCallback()
 {
-    // このメソッドは使用されないが、ヘッダーで宣言されているため残す
-    // 実際の更新は親のContentComponentが行う
+    updateScrollPosition();
+    repaint();
+}
+
+void SheetMusicWindow::ContentComponent::ChordMelodySheetComponent::updateZoom()
+{
+    pixelsPerTick = static_cast<float>(zoomSlider.getValue());
+    
+    if (sequencerGrid != nullptr)
+    {
+        int totalTicks = sequencerGrid->getTotalTicks();
+        int contentWidth = static_cast<int>(totalTicks * pixelsPerTick) + 100;
+        scrollableContent->setSize(contentWidth, STAFF_HEIGHT + INFO_AREA_HEIGHT);
+    }
+    
+    updateScrollPosition();
+}
+
+void SheetMusicWindow::ContentComponent::ChordMelodySheetComponent::updateScrollPosition()
+{
+    if (!sequencerGrid)
+        return;
+        
+    // SequencerGridの表示位置と同期
+    auto sequencerViewport = sequencerGrid->findParentComponentOfClass<juce::Viewport>();
+    if (sequencerViewport)
+    {
+        int sequencerScrollX = sequencerViewport->getViewPositionX();
+        float sequencerPixelsPerTick = sequencerGrid->getPixelsPerTick();
+        
+        // 相対的なスクロール位置を計算
+        float relativePosition = sequencerScrollX / sequencerPixelsPerTick;
+        int newScrollX = static_cast<int>(relativePosition * pixelsPerTick);
+        
+        viewport.setViewPosition(newScrollX, viewport.getViewPositionY());
+    }
+}
+
+void SheetMusicWindow::ContentComponent::ChordMelodySheetComponent::drawMelodyStaff(juce::Graphics& g, int startTick, int endTick, int yOffset)
+{
+    if (!sequencerGrid)
+        return;
+        
+    // 背景色
+    g.setColour(juce::Colours::white);
+    g.fillRect(0, yOffset, getWidth(), STAFF_HEIGHT);
+    
+    // 横方向のピッチライン（薄い点線）
+    g.setColour(juce::Colours::lightgrey);
+    for (int pitch = MELODY_MIN_PITCH; pitch <= MELODY_MAX_PITCH; ++pitch)
+    {
+        int y = pitchToY(pitch, yOffset);
+        
+        // 点線を描画
+        float dashPattern[] = {2.0f, 2.0f};
+        g.drawDashedLine(juce::Line<float>(0, y, getWidth(), y), dashPattern, 2);
+    }
+    
+    // 小節線と拍線
+    int currentTick = 0;
+    int numBars = sequencerGrid->getNumBars();
+    
+    for (int barIndex = 0; barIndex < numBars; ++barIndex)
+    {
+        auto barProps = sequencerGrid->getBarProperties(barIndex);
+        int barTicks = barProps.getTotalTicks();
+        
+        // 小節線（太線）
+        int barX = static_cast<int>(currentTick * pixelsPerTick);
+        g.setColour(juce::Colours::black);
+        g.drawLine(barX, yOffset, barX, yOffset + STAFF_HEIGHT, 2.0f);
+        
+        // 拍線（細線）
+        int ticksPerBeat = barProps.getTicksPerBeat();
+        for (int beat = 1; beat < barProps.numerator; ++beat)
+        {
+            int beatTick = currentTick + beat * ticksPerBeat;
+            int beatX = static_cast<int>(beatTick * pixelsPerTick);
+            g.setColour(juce::Colours::darkgrey);
+            g.drawLine(beatX, yOffset, beatX, yOffset + STAFF_HEIGHT, 1.0f);
+        }
+        
+        currentTick += barTicks;
+    }
+    
+    // 最後の小節線
+    int finalX = static_cast<int>(currentTick * pixelsPerTick);
+    g.setColour(juce::Colours::black);
+    g.drawLine(finalX, yOffset, finalX, yOffset + STAFF_HEIGHT, 2.0f);
+}
+
+void SheetMusicWindow::ContentComponent::ChordMelodySheetComponent::drawMelodyNotes(juce::Graphics& g, int startTick, int endTick, int yOffset)
+{
+    if (!sequencerGrid)
+        return;
+        
+    // メロディノートのみを取得
+    auto melodyNotes = sequencerGrid->getMelodyNotes();
+    
+    for (const auto& note : melodyNotes)
+    {
+        // 表示範囲外のノートはスキップ
+        if (note.endTick < startTick || note.startTick > endTick)
+            continue;
+            
+        // オクターブトランスポーズ
+        int octaveOffset = 0;
+        int displayPitch = getTransposedPitch(note.pitch, octaveOffset);
+        
+        // ノートの描画位置を計算
+        int noteStartX = static_cast<int>(note.startTick * pixelsPerTick);
+        int noteWidth = static_cast<int>((note.endTick - note.startTick) * pixelsPerTick);
+        int noteY = pitchToY(displayPitch, yOffset);
+        int noteHeight = PITCH_LINE_HEIGHT - 2;
+        
+        juce::Rectangle<int> noteRect(noteStartX, noteY - noteHeight/2, noteWidth, noteHeight);
+        
+        // ノートを常に黒で描画
+        g.setColour(juce::Colours::black);
+        g.fillRect(noteRect);
+        
+        // ノートの枠線
+        g.setColour(juce::Colours::black);
+        g.drawRect(noteRect, 1.0f);
+        
+        // 階名を描画
+        if (noteWidth > 20)  // 十分な幅がある場合のみ
+        {
+            // 全小節のbarPropertiesを取得してgetBarFromTickに渡す
+            std::vector<BarProperties> allBarProperties;
+            int numBars = sequencerGrid->getNumBars();
+            for (int i = 0; i < numBars; ++i)
+            {
+                allBarProperties.push_back(sequencerGrid->getBarProperties(i));
+            }
+            
+            int barIndex = sequencerGrid->getBarFromTick(note.startTick, allBarProperties);
+            if (barIndex >= 0)
+            {
+                int basePitch = sequencerGrid->getBasePitch(barIndex);
+                juce::String kaimei = note.getKaimei(basePitch);
+                
+                g.setColour(juce::Colours::white);
+                g.setFont(juce::Font(12.0f, juce::Font::bold));
+                g.drawText(kaimei, noteRect, juce::Justification::centred, true);
+                
+                // オクターブオフセット表示
+                if (octaveOffset != 0)
+                {
+                    juce::String octaveText = getOctaveOffsetString(octaveOffset);
+                    g.setFont(juce::Font(10.0f));
+                    auto octaveRect = noteRect.removeFromBottom(12);
+                    g.drawText(octaveText, octaveRect, juce::Justification::centred, true);
+                }
+            }
+        }
+    }
+}
+
+void SheetMusicWindow::ContentComponent::ChordMelodySheetComponent::drawChordInfo(juce::Graphics& g, int startTick, int endTick, int yOffset)
+{
+    if (!sequencerGrid || !chordRegistration)
+        return;
+        
+    // 各小節のコード情報を描画
+    int currentTick = 0;
+    int numBars = sequencerGrid->getNumBars();
+    
+    for (int barIndex = 0; barIndex < numBars; ++barIndex)
+    {
+        auto barProps = sequencerGrid->getBarProperties(barIndex);
+        int barTicks = barProps.getTotalTicks();
+        int ticksPerBeat = barProps.getTicksPerBeat();
+        
+        // 各拍のコードを取得・描画
+        for (int beat = 0; beat < barProps.numerator; ++beat)
+        {
+            int beatTick = currentTick + beat * ticksPerBeat;
+            int beatX = static_cast<int>(beatTick * pixelsPerTick);
+            int beatWidth = static_cast<int>(ticksPerBeat * pixelsPerTick);
+            
+            // メインコードを取得
+            auto mainChord = chordRegistration->getChordAtTick(beatTick);
+            auto altChord = chordRegistration->getAlternativeChordAtTick(beatTick);
+            
+            // メインコード描画
+            if (mainChord.isValid())
+            {
+                juce::String mainChordText = chordRegistration->formatChordText(mainChord);
+                g.setColour(juce::Colours::black);
+                g.setFont(juce::Font(14.0f, juce::Font::bold));
+                
+                juce::Rectangle<int> mainChordRect(beatX, yOffset, beatWidth, MAIN_CHORD_HEIGHT);
+                g.drawText(mainChordText, mainChordRect, juce::Justification::centredLeft, true);
+            }
+            
+            // オルタナティブコード描画
+            if (altChord.isValid())
+            {
+                juce::String altChordText = chordRegistration->formatChordText(altChord);
+                g.setColour(juce::Colours::darkgrey);
+                g.setFont(juce::Font(12.0f));
+                
+                juce::Rectangle<int> altChordRect(beatX, yOffset + MAIN_CHORD_HEIGHT, beatWidth, ALT_CHORD_HEIGHT);
+                g.drawText(altChordText, altChordRect, juce::Justification::centredLeft, true);
+            }
+        }
+        
+        currentTick += barTicks;
+    }
+}
+
+void SheetMusicWindow::ContentComponent::ChordMelodySheetComponent::drawInfoLabels(juce::Graphics& g, int startTick, int endTick, int yOffset)
+{
+    if (!sequencerGrid)
+        return;
+        
+    // リハーサルマーク、拍子、DoRelation変更を描画
+    int currentTick = 0;
+    int numBars = sequencerGrid->getNumBars();
+    int currentY = yOffset + MAIN_CHORD_HEIGHT + ALT_CHORD_HEIGHT;
+    
+    for (int barIndex = 0; barIndex < numBars; ++barIndex)
+    {
+        auto barProps = sequencerGrid->getBarProperties(barIndex);
+        int barTicks = barProps.getTotalTicks();
+        int barX = static_cast<int>(currentTick * pixelsPerTick);
+        
+        bool hasChanges = false;
+        
+        // リハーサルマーク
+        if (!barProps.rehearsalMark.isEmpty())
+        {
+            bool isNewMark = (barIndex == 0) || 
+                           (barProps.rehearsalMark != sequencerGrid->getBarProperties(barIndex - 1).rehearsalMark);
+            
+            if (isNewMark)
+            {
+                g.setColour(juce::Colours::red);
+                g.setFont(juce::Font(16.0f, juce::Font::bold));
+                g.drawText(barProps.rehearsalMark, barX, currentY, 60, 20, juce::Justification::centredLeft);
+                hasChanges = true;
+            }
+        }
+        
+        // 拍子変更
+        if (barIndex == 0 || barProps.numerator != sequencerGrid->getBarProperties(barIndex - 1).numerator ||
+            barProps.denominator != sequencerGrid->getBarProperties(barIndex - 1).denominator)
+        {
+            juce::String timeSignature = juce::String(barProps.numerator) + "/" + juce::String(static_cast<int>(barProps.denominator));
+            g.setColour(juce::Colours::blue);
+            g.setFont(juce::Font(14.0f));
+            g.drawText(timeSignature, barX, currentY + (hasChanges ? 20 : 0), 40, 20, juce::Justification::centredLeft);
+            hasChanges = true;
+        }
+        
+        // DoRelation変更
+        if (barIndex == 0 || barProps.doRelationId != sequencerGrid->getBarProperties(barIndex - 1).doRelationId)
+        {
+            juce::String doRelation = "Do:" + juce::String(barProps.doRelationId);
+            g.setColour(juce::Colours::darkgreen);
+            g.setFont(juce::Font(12.0f));
+            g.drawText(doRelation, barX, currentY + (hasChanges ? 40 : 20), 50, 20, juce::Justification::centredLeft);
+        }
+        
+        currentTick += barTicks;
+    }
+}
+
+int SheetMusicWindow::ContentComponent::ChordMelodySheetComponent::pitchToY(int pitch, int staffYOffset) const
+{
+    // ピッチをY座標に変換（高いピッチが上に来る）
+    int pitchIndex = MELODY_MAX_PITCH - pitch;
+    return staffYOffset + pitchIndex * PITCH_LINE_HEIGHT + PITCH_LINE_HEIGHT / 2;
+}
+
+int SheetMusicWindow::ContentComponent::ChordMelodySheetComponent::getTransposedPitch(int originalPitch, int& octaveOffset) const
+{
+    octaveOffset = 0;
+    int transposedPitch = originalPitch;
+    
+    // 表示範囲内に収まるようにオクターブ調整
+    while (transposedPitch < MELODY_MIN_PITCH)
+    {
+        transposedPitch += 12;
+        octaveOffset--;
+    }
+    
+    while (transposedPitch > MELODY_MAX_PITCH)
+    {
+        transposedPitch -= 12;
+        octaveOffset++;
+    }
+    
+    return transposedPitch;
+}
+
+juce::String SheetMusicWindow::ContentComponent::ChordMelodySheetComponent::getOctaveOffsetString(int octaveOffset) const
+{
+    if (octaveOffset == 0)
+        return "";
+    else if (octaveOffset > 0)
+        return "Oc" + juce::String(octaveOffset) + "+";
+    else
+        return "Oc" + juce::String(-octaveOffset) + "-";
 }
 
 //==============================================================================
@@ -1384,4 +1664,42 @@ int SheetMusicWindow::ContentComponent::OverviewSheetComponent::findRowIndexForM
     }
     
     return currentRow;
+}
+
+//==============================================================================
+// ChordMelodySheetComponent::ScrollableContent の実装
+//==============================================================================
+
+SheetMusicWindow::ContentComponent::ChordMelodySheetComponent::ScrollableContent::ScrollableContent(ChordMelodySheetComponent* parent)
+    : parentComponent(parent)
+{
+}
+
+SheetMusicWindow::ContentComponent::ChordMelodySheetComponent::ScrollableContent::~ScrollableContent()
+{
+}
+
+void SheetMusicWindow::ContentComponent::ChordMelodySheetComponent::ScrollableContent::paint(juce::Graphics& g)
+{
+    if (!parentComponent || !parentComponent->sequencerGrid)
+        return;
+        
+    // 描画範囲を計算
+    auto bounds = getLocalBounds();
+    int startTick = 0;
+    int endTick = parentComponent->sequencerGrid->getTotalTicks();
+    
+    // 情報エリアの描画
+    parentComponent->drawInfoLabels(g, startTick, endTick, 0);
+    parentComponent->drawChordInfo(g, startTick, endTick, 45);
+    
+    // メロディ譜の描画
+    int staffYOffset = parentComponent->INFO_AREA_HEIGHT;
+    parentComponent->drawMelodyStaff(g, startTick, endTick, staffYOffset);
+    parentComponent->drawMelodyNotes(g, startTick, endTick, staffYOffset);
+}
+
+void SheetMusicWindow::ContentComponent::ChordMelodySheetComponent::ScrollableContent::resized()
+{
+    // 特に何もしない
 } 

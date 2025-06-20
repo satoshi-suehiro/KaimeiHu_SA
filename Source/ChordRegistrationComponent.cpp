@@ -1429,4 +1429,35 @@ void ChordRegistrationComponent::finishChordResize()
     setMouseCursor(juce::MouseCursor::NormalCursor);
     
     repaint();
+}
+
+// 指定tickでのコード取得メソッド
+Chord ChordRegistrationComponent::getChordAtTick(int tick) const
+{
+    // メインコード（row = 0）を検索
+    for (const auto& chord : chords)
+    {
+        if (chord.row == 0 && tick >= chord.startTick && tick < chord.endTick)
+        {
+            return chord;
+        }
+    }
+    
+    // 見つからない場合は無効なコードを返す
+    return Chord(-1, -1, 0);
+}
+
+Chord ChordRegistrationComponent::getAlternativeChordAtTick(int tick) const
+{
+    // オルタナティブコード（row = 1）を検索
+    for (const auto& chord : chords)
+    {
+        if (chord.row == 1 && tick >= chord.startTick && tick < chord.endTick)
+        {
+            return chord;
+        }
+    }
+    
+    // 見つからない場合は無効なコードを返す
+    return Chord(-1, -1, 1);
 } 

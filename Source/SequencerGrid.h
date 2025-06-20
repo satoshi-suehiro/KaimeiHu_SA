@@ -32,10 +32,11 @@ public:
         int channel;          // MIDIチャンネル (1-16)
         bool useSecondaryKaimei; // 階名の第二候補を使用するかどうか
         juce::String alternativeKaimei; // 第二の階名（手動選択）
+        bool isMelody;        // メロディノートかどうか
         
         Note(int p, int start, int end, bool selected = false, int ch = 1)
             : pitch(p), startTick(start), endTick(end), isSelected(selected), channel(ch), 
-              useSecondaryKaimei(false), alternativeKaimei("") {}
+              useSecondaryKaimei(false), alternativeKaimei(""), isMelody(false) {}
             
         int getDuration() const { return endTick - startTick; }
         
@@ -197,6 +198,11 @@ public:
     void pasteNotes();                                             // コピーしたノートをペースト
     void pasteNotesAtPosition(int targetTick);                     // 指定位置にノートをペースト
 
+    // メロディノート関連のメソッド
+    void toggleSelectedNotesMelody();                              // 選択されたノートのメロディ状態を切り替え
+    void setNoteMelody(int tick, int pitch, int channel, bool isMelody);  // 指定ノートのメロディ状態を設定
+    std::vector<Note> getMelodyNotes() const;                     // メロディノートのリストを取得
+
     // プレビュー演奏機能関連（qキー機能）
     void startTestPlayAtPosition(int x, int y);                    // 指定位置でテスト演奏を開始
     void stopTestPlay();                                           // テスト演奏を停止
@@ -258,6 +264,9 @@ public:
 
     // ロック状態をチェックするヘルパーメソッド
     bool isEditingLocked() const;
+
+    // 小節関連の座標・位置取得
+    static int getBarFromTick(int tick, const std::vector<BarProperties>& barProperties);  // privateから移動
 
 private:
     // アクティブなノートの情報（再生中）
@@ -423,7 +432,6 @@ private:
     void adjustNotesToTotalTicks();       // ノートの長さをtotalTicksに合わせて調整
     
     // 小節関連
-    static int getBarFromTick(int tick, const std::vector<BarProperties>& barProperties);
     int getTickInBar(int tick) const;
     
     // イベント処理関連

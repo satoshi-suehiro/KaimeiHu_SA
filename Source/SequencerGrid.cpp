@@ -1295,6 +1295,12 @@ bool SequencerGrid::keyPressed(const juce::KeyPress& key, juce::Component* origi
         moveSelectedNotesRight();
         return true;
     }
+    else if (key.getTextCharacter() == KeyConfig::KEY_SET_MELODY)
+    {
+        // Gキーが押された場合は選択されたノートのメロディ状態を切り替え
+        toggleSelectedNotesMelody();
+        return true;
+    }
     
     return false;
 }
@@ -1630,6 +1636,13 @@ void SequencerGrid::GridContent::paint(juce::Graphics& g)
             g.setColour(noteColor.darker(GridVisualConfig::SELECTED_NOTE_BORDER_DARKNESS));
             g.drawRect(noteRect, GridVisualConfig::SELECTED_NOTE_BORDER_THICKNESS);
         }
+        
+        // メロディノートの場合は黒い枠線を描画
+        if (note.isMelody)
+        {
+            g.setColour(juce::Colours::black);
+            g.drawRect(noteRect, 2.0f);
+        }
     }
     
     // 次に選択チャンネルのノートを描画（最前面）
@@ -1668,6 +1681,13 @@ void SequencerGrid::GridContent::paint(juce::Graphics& g)
         {
             g.setColour(noteColor.darker(GridVisualConfig::SELECTED_NOTE_BORDER_DARKNESS));
             g.drawRect(noteRect, GridVisualConfig::SELECTED_NOTE_BORDER_THICKNESS);
+        }
+        
+        // メロディノートの場合は黒い枠線を描画
+        if (note.isMelody)
+        {
+            g.setColour(juce::Colours::black);
+            g.drawRect(noteRect, 2.0f);
         }
     }
     
@@ -3268,4 +3288,71 @@ void SequencerGrid::pasteNotesAtPosition(int targetTick)
     }
     
     gridContent.repaint();
+}
+
+// メロディノート関連のメソッド実装
+void SequencerGrid::toggleSelectedNotesMelody()
+{
+    bool hasSelectedNotes = false;
+    bool allSelectedAreMelody = true;
+    
+    // 選択されたノートがあるかチェックし、全てがメロディかどうかを確認
+    for (const auto& note : notes)
+    {
+        if (note.isSelected)
+        {
+            hasSelectedNotes = true;
+            if (!note.isMelody)
+            {
+                allSelectedAreMelody = false;
+            }
+        }
+    }
+    
+    if (!hasSelectedNotes)
+    {
+        return; // 選択されたノートがない場合は何もしない
+    }
+    
+    // 全てがメロディの場合は解除、そうでなければ設定
+    bool newMelodyState = !allSelectedAreMelody;
+    
+    for (auto& note : notes)
+    {
+        if (note.isSelected)
+        {
+            note.isMelody = newMelodyState;
+        }
+    }
+    
+    gridContent.repaint();
+}
+
+void SequencerGrid::setNoteMelody(int tick, int pitch, int channel, bool isMelody)
+{
+    for (auto& note : notes)
+    {
+        if (note.pitch == pitch && note.channel == channel && 
+            note.startTick <= tick && tick < note.endTick)
+        {
+            note.isMelody = isMelody;
+            gridContent.repaint();
+            return;
+        }
+    }
+}
+
+std::vector<SequencerGrid::Note> SequencerGrid::getMelodyNotes() const
+{
+    std::vector<Note> melodyNotes;
+    
+    for (const auto& note : notes)
+    {
+        if (note.isMelody)
+        {
+            melodyNotes.push_back(note);
+        }
+    }
+    
+    return melodyNotes;
 }

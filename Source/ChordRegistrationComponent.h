@@ -28,6 +28,11 @@ struct Chord {
         : startTick(start), endTick(end), row(r), isSelected(selected),
           prefix(""), root("?"), chord3and7(""), base(""), baseChord3and7("") {}
     
+    // コードが有効かどうかをチェック
+    bool isValid() const {
+        return startTick >= 0 && endTick > startTick;
+    }
+    
     // コード表示文字列を生成
     juce::String getDisplayString() const {
         juce::String result;
@@ -177,6 +182,10 @@ public:
     
     // コード検索メソッド（public）
     Chord* getChordAt(int tick, int row);
+    
+    // 指定tickでのコード取得メソッド
+    Chord getChordAtTick(int tick) const;
+    Chord getAlternativeChordAtTick(int tick) const;
     
     // コードフォーマット（public）
     juce::String formatChordText(const Chord& chord) const;

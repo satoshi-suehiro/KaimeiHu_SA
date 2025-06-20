@@ -223,9 +223,58 @@ public:
     void timerCallback() override;
     
 private:
+    // スクロール可能なコンテンツコンポーネント
+    class ScrollableContent : public juce::Component
+    {
+    public:
+        ScrollableContent(ChordMelodySheetComponent* parent);
+        ~ScrollableContent() override;
+        
+        void paint(juce::Graphics& g) override;
+        void resized() override;
+        
+    private:
+        ChordMelodySheetComponent* parentComponent;
+        
+        JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ScrollableContent)
+    };
+    
     MainComponent* mainComponent;
     SequencerGrid* sequencerGrid;
     ChordRegistrationComponent* chordRegistration;
+    
+    // UI要素
+    juce::Slider zoomSlider;
+    juce::Label zoomLabel;
+    
+    // 表示定数
+    static constexpr int MELODY_MIN_PITCH = 55;  // G3
+    static constexpr int MELODY_MAX_PITCH = 84;  // C6
+    static constexpr int STAFF_HEIGHT = 600;     // 30音 × 20px
+    static constexpr int PITCH_LINE_HEIGHT = 20; // 各ピッチラインの高さ
+    static constexpr int INFO_AREA_HEIGHT = 120;
+    static constexpr int MAIN_CHORD_HEIGHT = 25;
+    static constexpr int ALT_CHORD_HEIGHT = 20;
+    
+    // スクロール関連
+    juce::Viewport viewport;
+    std::unique_ptr<ScrollableContent> scrollableContent;
+    
+    // 描画設定
+    float pixelsPerTick = 1.0f;  // ChordMelody専用のズーム
+    
+    // メソッド
+    void updateZoom();
+    void updateScrollPosition();  // SequencerGridと同期
+    void drawMelodyStaff(juce::Graphics& g, int startTick, int endTick, int yOffset);
+    void drawMelodyNotes(juce::Graphics& g, int startTick, int endTick, int yOffset);
+    void drawChordInfo(juce::Graphics& g, int startTick, int endTick, int yOffset);
+    void drawInfoLabels(juce::Graphics& g, int startTick, int endTick, int yOffset);
+    
+    // ピッチ変換ヘルパー
+    int pitchToY(int pitch, int staffYOffset) const;
+    int getTransposedPitch(int originalPitch, int& octaveOffset) const;
+    juce::String getOctaveOffsetString(int octaveOffset) const;
     
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ChordMelodySheetComponent)
 };

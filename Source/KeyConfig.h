@@ -60,4 +60,7 @@ namespace KeyConfig
 
     // ワイド表示設定用のキー設定
     static constexpr char KEY_SET_WIDE_DISPLAY = 't';  // tキーを押しながらクリックでワイド表示設定
+
+    // メロディノート設定用のキー設定
+    static constexpr char KEY_SET_MELODY = 'g';  // gキーを押すことで選択されたノートをメロディとして設定
 }
