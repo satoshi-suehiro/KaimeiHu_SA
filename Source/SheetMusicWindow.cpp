@@ -604,7 +604,10 @@ void SheetMusicWindow::ContentComponent::OverviewSheetComponent::drawDoRelationF
         return;
     
     g.setColour(juce::Colours::darkblue);
-    g.setFont(juce::Font(10.0f));
+    // DoRelationのフォントを大きく、太字に変更
+    juce::Font doRelationFont(20.0f);
+    doRelationFont.setBold(true);
+    g.setFont(doRelationFont);
     
     // 各行のDoRelation変化をチェックして描画
     juce::String currentDoRelation = "";
@@ -621,7 +624,7 @@ void SheetMusicWindow::ContentComponent::OverviewSheetComponent::drawDoRelationF
             {
                 g.drawText(measure.doRelation, 
                           measure.bounds.getX(), measureRowY, 
-                          100, DO_RELATION_HEIGHT, 
+                          120, DO_RELATION_HEIGHT, 
                           juce::Justification::left);
                 
                 currentDoRelation = measure.doRelation;
