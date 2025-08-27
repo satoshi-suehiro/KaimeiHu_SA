@@ -662,7 +662,7 @@ void SheetMusicWindow::ContentComponent::OverviewSheetComponent::drawMeasureBox(
     {
         // ループマーカーがある場合は二重線
         g.drawLine(measure.bounds.getX(), measure.bounds.getY(), 
-                  measure.bounds.getX(), measure.bounds.getBottom(), 2.0f);
+                  measure.bounds.getX(), measure.bounds.getBottom(), 1.0f);
         g.drawLine(measure.bounds.getX() + 3, measure.bounds.getY(), 
                   measure.bounds.getX() + 3, measure.bounds.getBottom(), 1.0f);
     }
@@ -784,9 +784,12 @@ void SheetMusicWindow::ContentComponent::OverviewSheetComponent::drawLoopMarker(
         return;
         
     g.setColour(juce::Colours::red);
-    g.setFont(juce::Font(10.0f));
+    // Unicode文字をサポートするフォントを明示的に指定
+    juce::Font loopFont(10.0f);
+    loopFont.setTypefaceName(juce::Font::getDefaultSansSerifFontName());
+    g.setFont(loopFont);
     
-    juce::String loopText = "×" + juce::String(measure.loopCount);
+    juce::String loopText = juce::String(juce::CharPointer_UTF8("\u00D7")) + juce::String(measure.loopCount);
     g.drawText(loopText, measure.bounds.getX(), measure.bounds.getBottom() + 2, 
               40, 15, juce::Justification::left);
 }
