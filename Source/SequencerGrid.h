@@ -156,6 +156,11 @@ public:
     void startPlayback();
     void stopPlayback();
     
+    // 再生状態の取得
+    bool getIsPlaying() const { return isPlaying; }
+    int getCurrentPlayTick() const { return currentPlayTick; }
+    int getCurrentBarIndex() const { return currentBarIndex; }
+    
     // 小節関連のメソッド
     void setNumBars(int newNumBars);
     int getNumBars() const { return numBars; }

@@ -15,6 +15,9 @@ public:
     SheetMusicWindow(MainComponent* mainComp, SequencerGrid* sequencer, ChordRegistrationComponent* chordReg);
     ~SheetMusicWindow() override;
     
+    // 再生状態変化の通知
+    void notifyPlaybackStateChanged(bool isPlaying);
+    
     void closeButtonPressed() override;
 
 private:
@@ -30,6 +33,9 @@ private:
         
         // タイマーコールバック
         void timerCallback() override;
+        
+        // 再生状態変化の通知をOverviewに転送
+        void notifyOverviewPlaybackStateChanged(bool isPlaying);
         
     private:
         // タブコンポーネント
@@ -115,6 +121,9 @@ public:
 
     // 現在の再生位置を更新
     void updateCurrentPlayingMeasure();
+    
+    // 再生状態変化の通知
+    void onPlaybackStateChanged(bool isPlaying);
     
 private:
     // スクロール可能なコンテンツコンポーネント

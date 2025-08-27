@@ -28,6 +28,15 @@ SheetMusicWindow::~SheetMusicWindow()
 {
 }
 
+void SheetMusicWindow::notifyPlaybackStateChanged(bool isPlaying)
+{
+    // ContentComponentを取得してOverviewに通知
+    if (auto* contentComp = dynamic_cast<ContentComponent*>(getContentComponent()))
+    {
+        contentComp->notifyOverviewPlaybackStateChanged(isPlaying);
+    }
+}
+
 void SheetMusicWindow::closeButtonPressed()
 {
     setVisible(false);
@@ -136,6 +145,14 @@ void SheetMusicWindow::ContentComponent::timerCallback()
     }
 }
 
+void SheetMusicWindow::ContentComponent::notifyOverviewPlaybackStateChanged(bool isPlaying)
+{
+    if (overviewSheet != nullptr)
+    {
+        overviewSheet->onPlaybackStateChanged(isPlaying);
+    }
+}
+
 //==============================================================================
 // OverviewSheetComponent の実装
 //==============================================================================
@@ -176,8 +193,7 @@ SheetMusicWindow::ContentComponent::OverviewSheetComponent::OverviewSheetCompone
     addKeyListener(this);
     setWantsKeyboardFocus(true);
     
-    // タイマーを開始（500ms間隔で更新チェック）
-    startTimer(500);
+    // タイマーは再生開始時のみ開始するため、ここでは開始しない
 }
 
 SheetMusicWindow::ContentComponent::OverviewSheetComponent::~OverviewSheetComponent()
@@ -187,12 +203,28 @@ SheetMusicWindow::ContentComponent::OverviewSheetComponent::~OverviewSheetCompon
 
 void SheetMusicWindow::ContentComponent::OverviewSheetComponent::timerCallback()
 {
-    // 定期的にレイアウトを更新して再描画
-    updateMeasureLayout();
-    if (scrollableContent)
+    if (!sequencerGrid)
+        return;
+    
+    // 前回の再生小節を保存
+    int previousPlayingMeasure = currentPlayingMeasure;
+    
+    // 現在の再生位置を更新
+    updateCurrentPlayingMeasure();
+    
+    // 再生位置が変わった場合のみ再描画
+    if (currentPlayingMeasure != previousPlayingMeasure)
     {
-        scrollableContent->updateContentSize();
-        scrollableContent->repaint();
+        if (scrollableContent)
+        {
+            scrollableContent->repaint();
+        }
+    }
+    
+    // 再生中でない場合はタイマーを停止してパフォーマンスを向上
+    if (!sequencerGrid->getIsPlaying())
+    {
+        stopTimer();
     }
 }
 
@@ -879,9 +911,33 @@ void SheetMusicWindow::ContentComponent::OverviewSheetComponent::updateCurrentPl
         return;
     }
     
-    // 現在の再生位置から小節を特定
-    // この実装は簡略化されており、実際の再生位置取得ロジックに応じて調整が必要
-    currentPlayingMeasure = -1; // 再生していない場合
+    // 再生中の場合は現在の小節を取得、停止中の場合は-1を設定
+    if (sequencerGrid->getIsPlaying())
+    {
+        currentPlayingMeasure = sequencerGrid->getCurrentBarIndex();
+    }
+    else
+    {
+        currentPlayingMeasure = -1; // 再生していない場合
+    }
+}
+
+void SheetMusicWindow::ContentComponent::OverviewSheetComponent::onPlaybackStateChanged(bool isPlaying)
+{
+    if (isPlaying)
+    {
+        // 再生開始時にタイマーを開始（10ms間隔でスムーズなハイライト更新）
+        startTimer(10);
+    }
+    else
+    {
+        // 再生停止時は現在の再生位置をリセットして再描画
+        currentPlayingMeasure = -1;
+        if (scrollableContent)
+        {
+            scrollableContent->repaint();
+        }
+    }
 }
 
 // ユーザー設定改行の管理メソッド（将来の拡張用）

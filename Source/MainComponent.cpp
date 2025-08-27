@@ -270,11 +270,23 @@ MainComponent::MainComponent()
         {
             playButton.setButtonText("Stop");
             sequencerGrid->startPlayback();
+            
+            // SheetMusicWindow のOverviewに再生開始を通知
+            if (sheetMusicWindow != nullptr)
+            {
+                sheetMusicWindow->notifyPlaybackStateChanged(true);
+            }
         }
         else
         {
             playButton.setButtonText("Play");
             sequencerGrid->stopPlayback();
+            
+            // SheetMusicWindow のOverviewに再生停止を通知
+            if (sheetMusicWindow != nullptr)
+            {
+                sheetMusicWindow->notifyPlaybackStateChanged(false);
+            }
         }
     };
 
