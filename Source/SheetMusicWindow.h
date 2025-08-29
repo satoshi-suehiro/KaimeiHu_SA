@@ -231,6 +231,9 @@ public:
     // タイマーコールバック
     void timerCallback() override;
     
+    // レイアウト更新メソッド（外部からアクセス可能）
+    void updateLayout() { updateZoom(); }
+    
 private:
     // スクロール可能なコンテンツコンポーネント
     class ScrollableContent : public juce::Component
@@ -257,13 +260,22 @@ private:
     juce::Label zoomLabel;
     
     // 表示定数
-    static constexpr int MELODY_MIN_PITCH = 55;  // G3
+    static constexpr int MELODY_MIN_PITCH = 36;  // C2
     static constexpr int MELODY_MAX_PITCH = 84;  // C6
-    static constexpr int STAFF_HEIGHT = 600;     // 30音 × 20px
-    static constexpr int PITCH_LINE_HEIGHT = 20; // 各ピッチラインの高さ
-    static constexpr int INFO_AREA_HEIGHT = 120;
-    static constexpr int MAIN_CHORD_HEIGHT = 25;
-    static constexpr int ALT_CHORD_HEIGHT = 20;
+    static constexpr int PITCH_LINE_HEIGHT = 8; // 各ピッチラインの高さ（さらに縮小、12の2/3）
+    static constexpr int STAFF_HEIGHT = (MELODY_MAX_PITCH - MELODY_MIN_PITCH + 1) * PITCH_LINE_HEIGHT;  // 音域に応じて自動計算
+    static constexpr int LEFT_MARGIN = 80;       // 1小節目前の余白
+    
+    // レイアウト定数（行の高さと位置）
+    static constexpr int ROW1_HEIGHT = 40;  // 1行目：40px（幅広く）
+    static constexpr int ROW2_HEIGHT = 35;  // 2行目：35px（1行目よりも小さく）
+    static constexpr int ROW3_HEIGHT = 30;  // 3行目：30px（2行目よりも小さく）
+    static constexpr int ROW4_HEIGHT = 15;  // 4行目：15px（さらに小さく）
+    static constexpr int ROW_Y_OFFSET = 5;   // 最初の行のyOffsetからの距離
+    static constexpr int ROW_SPACING = 3;    // 行間の間隔（調整）
+    
+    // 計算された定数（上記の定数を使用）
+    static constexpr int INFO_AREA_HEIGHT = ROW_Y_OFFSET + ROW1_HEIGHT + ROW_SPACING + ROW2_HEIGHT + ROW_SPACING + ROW3_HEIGHT + ROW_SPACING + ROW4_HEIGHT;  // 4行分の高さを定数で計算
     
     // スクロール関連
     juce::Viewport viewport;
