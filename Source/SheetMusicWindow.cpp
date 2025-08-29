@@ -1527,26 +1527,6 @@ void SheetMusicWindow::ContentComponent::ChordMelodySheetComponent::drawMelodyNo
         int octaveOffset = 0;
         int displayPitch = getTransposedPitch(note.pitch, octaveOffset);
         
-        // ノートの描画位置を計算（余白オフセットを追加）
-        int noteStartX = LEFT_MARGIN + static_cast<int>(note.startTick * pixelsPerTick);
-        int noteWidth = static_cast<int>((note.endTick - note.startTick) * pixelsPerTick);
-        int noteY = pitchToY(displayPitch, yOffset);
-        int noteHeight = PITCH_LINE_HEIGHT - 2;
-        
-        // ノート本体（長方形、薄い青）
-        juce::Rectangle<int> noteRect(noteStartX, noteY - noteHeight/2, noteWidth, noteHeight);
-        g.setColour(juce::Colours::lightblue);
-        g.fillRect(noteRect);
-        
-        // 範囲外補正の表示（Oc+数字）
-        if (octaveOffset != 0)
-        {
-            g.setColour(juce::Colours::black);
-            g.setFont(juce::Font(10.0f));
-            juce::String octaveText = "Oc" + juce::String(std::abs(octaveOffset));
-            g.drawText(octaveText, noteRect.reduced(2), juce::Justification::centred);
-        }
-        
         // 階名を取得（SequencerGridと同様の処理）
         juce::String kaimeiText;
         
@@ -1570,11 +1550,77 @@ void SheetMusicWindow::ContentComponent::ChordMelodySheetComponent::drawMelodyNo
             kaimeiText = PitchUtils::midiNoteToString(displayPitch);
         }
         
-        // 階名（ノート始点におしゃれに描画、SequencerGridと同じスタイル）
+        // 階名フォントを設定
+        // juce::Font kaimeiFont(18.0f, juce::Font::italic | juce::Font::bold);
+        juce::Font kaimeiFont(18.0f, juce::Font::italic);
+        
+        // 階名テキストにUnicode上付き文字でオクターブ表示を追加
+        juce::String displayText = kaimeiText;
+        
+        if (octaveOffset != 0)
+        {
+            // Unicode上付き文字を使用
+            juce::String superscriptLeftParen = juce::String(juce::CharPointer_UTF8("\u207D"));   // ⁽
+            juce::String superscriptRightParen = juce::String(juce::CharPointer_UTF8("\u207E"));  // ⁾
+            juce::String superscriptSign = (octaveOffset > 0) ? 
+                juce::String(juce::CharPointer_UTF8("\u207A")) :  // ⁺
+                juce::String(juce::CharPointer_UTF8("\u207B"));   // ⁻
+            
+            // 上付き数字のUnicode文字列
+            juce::String superscriptNumbers[] = {
+                juce::String(juce::CharPointer_UTF8("\u2070")),  // ⁰
+                juce::String(juce::CharPointer_UTF8("\u00B9")),  // ¹
+                juce::String(juce::CharPointer_UTF8("\u00B2")),  // ²
+                juce::String(juce::CharPointer_UTF8("\u00B3")),  // ³
+                juce::String(juce::CharPointer_UTF8("\u2074")),  // ⁴
+                juce::String(juce::CharPointer_UTF8("\u2075")),  // ⁵
+                juce::String(juce::CharPointer_UTF8("\u2076")),  // ⁶
+                juce::String(juce::CharPointer_UTF8("\u2077")),  // ⁷
+                juce::String(juce::CharPointer_UTF8("\u2078")),  // ⁸
+                juce::String(juce::CharPointer_UTF8("\u2079"))   // ⁹
+            };
+            
+            int absOffset = std::abs(octaveOffset);
+            if (absOffset >= 0 && absOffset <= 9)
+            {
+                displayText += superscriptLeftParen + superscriptSign + superscriptNumbers[absOffset] + superscriptRightParen;
+            }
+            else
+            {
+                // 9を超える場合は通常の記号を使用（括弧付き）
+                displayText += "(";
+                displayText += (octaveOffset > 0) ? "+" : "-";
+                displayText += juce::String(absOffset);
+                displayText += ")";
+            }
+        }
+        
+        // 最終的な表示テキストの幅と高さを計算
+        int textWidth = kaimeiFont.getStringWidth(displayText);
+        int textHeight = kaimeiFont.getHeight();
+        
+        // ノートの描画位置を計算（余白オフセットを追加）
+        int noteStartX = LEFT_MARGIN + static_cast<int>(note.startTick * pixelsPerTick);
+        int noteEndX = LEFT_MARGIN + static_cast<int>(note.endTick * pixelsPerTick);
+        int noteWidth = noteEndX - noteStartX;
+        int noteY = pitchToY(displayPitch, yOffset);
+        
+        // ノート長方形：横方向はノートの長さ、縦方向は階名サイズ、中心を音高に合わせる
+        juce::Rectangle<int> noteRect(noteStartX, noteY - textHeight/2, noteWidth, textHeight);
+        
+        // ノート本体（角丸長方形、薄い青）
+        g.setColour(juce::Colours::lightblue);
+        g.fillRoundedRectangle(noteRect.toFloat(), 3.0f);
+        
+        // 濃い黒の極細枠線
         g.setColour(juce::Colours::black);
-        g.setFont(juce::Font(18.0f, juce::Font::italic));  // イタリック体でおしゃれに
-        juce::Rectangle<int> nameRect(noteStartX - 5, noteY - 10, 80, 20);
-        g.drawText(kaimeiText, nameRect, juce::Justification::centredLeft);
+        g.drawRoundedRectangle(noteRect.toFloat(), 3.0f, 1.0f);
+        
+        // 階名テキストを描画（ノートの開始位置から3px右に）
+        juce::Rectangle<int> textRect(noteStartX + 3, noteY - textHeight/2, textWidth, textHeight);
+        g.setColour(juce::Colours::black);
+        g.setFont(kaimeiFont);
+        g.drawText(displayText, textRect, juce::Justification::centredLeft);
     }
 }
 
