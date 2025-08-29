@@ -1439,10 +1439,22 @@ void SheetMusicWindow::ContentComponent::ChordMelodySheetComponent::drawMelodySt
     int xLeft = LEFT_MARGIN;
     int xRight = LEFT_MARGIN + static_cast<int>(endTick * pixelsPerTick);
     
-    // 太線：C3(48), C4(60), C5(72)
-    g.setColour(juce::Colours::black);
-    int cLines[] = {48, 60, 72};
+    // 太線：C3(48), C6(84) - 濃いグレーの太線
+    g.setColour(juce::Colours::darkgrey.withAlpha(0.8f));
+    int cLines[] = {48, 72};
     for (int p : cLines)
+    {
+        if (p >= MELODY_MIN_PITCH && p <= MELODY_MAX_PITCH)
+        {
+            int y = pitchToY(p, yOffset);
+            g.drawLine((float)xLeft, (float)y, (float)xRight, (float)y, 1.5f);
+        }
+    }
+    
+    // C2(36), C4(60), C5(72)は黒の太線で強調
+    g.setColour(juce::Colours::black.withAlpha(0.8f));
+    int blackCLines[] = {36, 60, 84};
+    for (int p : blackCLines)
     {
         if (p >= MELODY_MIN_PITCH && p <= MELODY_MAX_PITCH)
         {
@@ -1451,18 +1463,22 @@ void SheetMusicWindow::ContentComponent::ChordMelodySheetComponent::drawMelodySt
         }
     }
     
-    // 点線・薄線：F#2(42), F#3(54), F#4(66), F#5(78)
-    g.setColour(juce::Colours::lightgrey);
-    float dashPattern[] = {2.0f, 2.0f};
+    // 点線・薄線：F#2(42), F#3(54), F#4(66), F#5(78)（低解像度モニター対応）
+    g.setColour(juce::Colours::grey.withAlpha(0.9f));  // より濃い色
+    float dashPattern[] = {8.0f, 3.0f};  // より長い線、短い空白
     int fsLines[] = {42, 54, 66, 78};
     for (int p : fsLines)
     {
         if (p >= MELODY_MIN_PITCH && p <= MELODY_MAX_PITCH)
         {
             int y = pitchToY(p, yOffset);
-            g.drawDashedLine(juce::Line<float>((float)xLeft, (float)y, (float)xRight, (float)y), dashPattern, 2, 0.8f);
+            g.drawDashedLine(juce::Line<float>((float)xLeft, (float)y, (float)xRight, (float)y), dashPattern, 2, 1.0f);
         }
     }
+    
+    // 縦線の描画範囲をC2-C6線にぴったり合わせる
+    int staffTopY = pitchToY(MELODY_MAX_PITCH, yOffset);     // C6位置
+    int staffBottomY = pitchToY(MELODY_MIN_PITCH, yOffset);  // C2位置
     
     // 小節線と拍線
     int currentTick = 0;
@@ -1473,31 +1489,20 @@ void SheetMusicWindow::ContentComponent::ChordMelodySheetComponent::drawMelodySt
         auto barProps = sequencerGrid->getBarProperties(barIndex);
         int barTicks = barProps.getTotalTicks();
         
-        // 小節線（ループマーカーがある場合は2重線）
+        // 小節線（濃いグレーの太線、ループマーカーでも単線）
         int barX = LEFT_MARGIN + static_cast<int>(currentTick * pixelsPerTick);
-        g.setColour(juce::Colours::black);
+        g.setColour(juce::Colours::black.withAlpha(0.8f));
+        g.drawLine(barX, staffTopY, barX, staffBottomY, 2.0f);
         
-        // ループマーカーがある場合は2重線にする（小節線と同じ太さ・濃さ）
-        if (sequencerGrid->getLoopMarkerCount(barIndex) > 0)
-        {
-            // 2重線の描画（小節線と同じ太さ）
-            g.drawLine(barX - 3, yOffset, barX - 3, yOffset + STAFF_HEIGHT, 2.0f);
-            g.drawLine(barX, yOffset, barX, yOffset + STAFF_HEIGHT, 2.0f);
-        }
-        else
-        {
-            // 通常の小節線
-            g.drawLine(barX, yOffset, barX, yOffset + STAFF_HEIGHT, 2.0f);
-        }
-        
-        // 拍線（細線）
+        // 拍線（F#線と同じ点線）
         int ticksPerBeat = barProps.getTicksPerBeat();
         for (int beat = 1; beat < barProps.numerator; ++beat)
         {
             int beatTick = currentTick + beat * ticksPerBeat;
             int beatX = LEFT_MARGIN + static_cast<int>(beatTick * pixelsPerTick);
-            g.setColour(juce::Colours::darkgrey);
-            g.drawLine(beatX, yOffset, beatX, yOffset + STAFF_HEIGHT, 1.0f);
+            g.setColour(juce::Colours::grey.withAlpha(0.9f));
+            float beatDashPattern[] = {8.0f, 3.0f};
+            g.drawDashedLine(juce::Line<float>((float)beatX, (float)staffTopY, (float)beatX, (float)staffBottomY), beatDashPattern, 2, 1.0f);
         }
         
         currentTick += barTicks;
@@ -1505,8 +1510,8 @@ void SheetMusicWindow::ContentComponent::ChordMelodySheetComponent::drawMelodySt
     
     // 最後の小節線
     int finalX = LEFT_MARGIN + static_cast<int>(currentTick * pixelsPerTick);
-    g.setColour(juce::Colours::black);
-    g.drawLine(finalX, yOffset, finalX, yOffset + STAFF_HEIGHT, 2.0f);
+    g.setColour(juce::Colours::black.withAlpha(0.8f));
+    g.drawLine(finalX, staffTopY, finalX, staffBottomY, 2.0f);
 }
 
 void SheetMusicWindow::ContentComponent::ChordMelodySheetComponent::drawMelodyNotes(juce::Graphics& g, int startTick, int endTick, int yOffset)
@@ -1612,9 +1617,9 @@ void SheetMusicWindow::ContentComponent::ChordMelodySheetComponent::drawMelodyNo
         g.setColour(juce::Colours::lightblue);
         g.fillRoundedRectangle(noteRect.toFloat(), 3.0f);
         
-        // 濃い黒の極細枠線
+        // 濃い黒の枠線
         g.setColour(juce::Colours::black);
-        g.drawRoundedRectangle(noteRect.toFloat(), 3.0f, 1.0f);
+        g.drawRoundedRectangle(noteRect.toFloat(), 3.0f, 1.5f);
         
         // 階名テキストを描画（ノートの開始位置から3px右に）
         juce::Rectangle<int> textRect(noteStartX + 3, noteY - textHeight/2, textWidth, textHeight);
@@ -1790,18 +1795,66 @@ void SheetMusicWindow::ContentComponent::ChordMelodySheetComponent::drawInfoLabe
         juce::String measureNumber = juce::String(barIndex + 1);
         g.drawText(measureNumber, barX - 10, ROW4_Y, 20, ROW4_HEIGHT, juce::Justification::centred);
         
-        // ループマーカー：下部1行目に配置
-        int loopCount = sequencerGrid->getLoopMarkerCount(barIndex);
-        if (loopCount > 0)
+        // ループマーカー：L字形状で範囲を表示（ループカウントが0より大きい場合のみ）
+        if (sequencerGrid->hasLoopMarker(barIndex))
         {
-            g.setColour(juce::Colours::darkblue);
-            // Overview形式のフォント設定
-            juce::Font loopFont(14.0f);
-            loopFont.setTypefaceName(juce::Font::getDefaultSansSerifFontName());
-            g.setFont(loopFont);
+            int loopCount = sequencerGrid->getLoopMarkerCount(barIndex);
+            if (loopCount > 0)  // ループカウントが0より大きい場合のみ描画
+            {
+                g.setColour(juce::Colours::darkblue);
+                
+                // ループマーカーの詳細設定
+                int startMarkWidth = 15;    // 開始L字の横線を長く
+                int endMarkWidth = 40;      // 終了反転L字の横線をさらに長く
             
+            // ループ回数テキストのサイズを測定
+            juce::Font loopFont(12.0f);
+            g.setFont(loopFont);
             juce::String loopText = juce::String(juce::CharPointer_UTF8("\u00D7")) + juce::String(loopCount);
-            g.drawText(loopText, barX, LOOP_COUNT_ROW_Y, 40, 15, juce::Justification::left);
+            int textHeight = loopFont.getHeight();
+            
+            // L字の横線とテキストの中心を合わせる
+            int markY = LOOP_COUNT_ROW_Y + 5;
+            int textCenterY = markY + textHeight / 2;
+            int horizontalLineY = textCenterY;
+            
+            // ループ開始マーク（L字）- 縦線を少し上に延長
+            int startVerticalX = barX + 3;
+            g.drawLine(startVerticalX, markY - 3, startVerticalX, horizontalLineY, 2.0f);  // 縦線を上に3px延長
+            // L字の横線（長く）
+            g.drawLine(startVerticalX, horizontalLineY, startVerticalX + startMarkWidth, horizontalLineY, 2.0f);
+            
+            // ループ回数表示（横線に合わせて右にずらし）
+            g.drawText(loopText, startVerticalX + startMarkWidth + 3, markY, 30, textHeight, juce::Justification::left);
+            
+            // 次のループマーカーまたは曲の終わりを探して反転L字を描画
+            int nextLoopBar = -1;
+            for (int nextBar = barIndex + 1; nextBar < numBars; ++nextBar)
+            {
+                if (sequencerGrid->hasLoopMarker(nextBar))
+                {
+                    nextLoopBar = nextBar;
+                    break;
+                }
+            }
+            
+            // ループ終了位置を決定（次のループマーカーまたは曲の終わり）
+            int endBarIndex = (nextLoopBar != -1) ? nextLoopBar : numBars;
+            
+            // 終了マーク（反転L字）の位置を計算
+            int endTick = 0;
+            for (int i = 0; i < endBarIndex; ++i)
+            {
+                endTick += sequencerGrid->getBarProperties(i).getTotalTicks();
+            }
+            int endX = LEFT_MARGIN + static_cast<int>(endTick * pixelsPerTick);
+            
+            // 反転L字の縦線（少し左にずらし、少し上に延長）
+            int endVerticalX = endX - 3;
+            g.drawLine(endVerticalX, markY - 3, endVerticalX, horizontalLineY, 2.0f);  // 縦線を上に3px延長
+            // 反転L字の横線（さらに長く、左に伸びる）
+            g.drawLine(endVerticalX - endMarkWidth, horizontalLineY, endVerticalX, horizontalLineY, 2.0f);
+            }  // loopCount > 0 の終了
         }
         
         currentTick += barTicks;
