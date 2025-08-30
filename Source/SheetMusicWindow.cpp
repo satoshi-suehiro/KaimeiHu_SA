@@ -1656,7 +1656,7 @@ void SheetMusicWindow::ContentComponent::ChordMelodySheetComponent::drawChordInf
         if (chord.row == 0)
         {
             g.setColour(juce::Colours::black);
-            g.setFont(juce::Font(18.0f, juce::Font::bold));  // サイズを大きく
+            g.setFont(juce::Font(22.0f, juce::Font::bold));  // サイズを大きく
             
             juce::Rectangle<int> mainChordRect(chordX, ROW2_Y, chordWidth, ROW2_HEIGHT);
             g.drawText(chordText, mainChordRect, juce::Justification::centredLeft, true);
@@ -1665,7 +1665,7 @@ void SheetMusicWindow::ContentComponent::ChordMelodySheetComponent::drawChordInf
         else if (chord.row == 1)
         {
             g.setColour(juce::Colours::darkgrey);
-            g.setFont(juce::Font(16.0f));  // サイズを大きく
+            g.setFont(juce::Font(20.0f));  // サイズを大きく
             
             juce::Rectangle<int> altChordRect(chordX, ROW3_Y, chordWidth, ROW3_HEIGHT);
             g.drawText(chordText, altChordRect, juce::Justification::centredLeft, true);
