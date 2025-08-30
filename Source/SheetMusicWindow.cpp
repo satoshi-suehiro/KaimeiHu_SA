@@ -1522,15 +1522,42 @@ void SheetMusicWindow::ContentComponent::ChordMelodySheetComponent::drawMelodyNo
     // メロディノートのみを取得
     auto melodyNotes = sequencerGrid->getMelodyNotes();
     
-    for (const auto& note : melodyNotes)
+    // 描画順序：まず偶数ノート、次に奇数ノート
+    for (int drawPhase = 0; drawPhase < 2; ++drawPhase)
     {
-        // 表示範囲外のノートはスキップ
-        if (note.endTick < startTick || note.startTick > endTick)
-            continue;
+        bool drawEvenNotes = (drawPhase == 0);  // Phase 0: 偶数ノート, Phase 1: 奇数ノート
+        
+        for (const auto& note : melodyNotes)
+        {
+            // 表示範囲外のノートはスキップ
+            if (note.endTick < startTick || note.startTick > endTick)
+                continue;
+                
+            // 描画フェーズに応じてノートをフィルタリング
+            bool isEvenNote = (note.pitch % 2 == 0);
+            if (drawEvenNotes != isEvenNote)
+                continue;
             
         // オクターブトランスポーズ
         int octaveOffset = 0;
         int displayPitch = getTransposedPitch(note.pitch, octaveOffset);
+        
+        // 重なり検出と位置調整の判定
+        bool shouldOffset = false;
+        if (note.pitch % 2 == 1)  // MIDIノートナンバーが奇数の場合
+        {
+            // 同じ始端で上下+-1の位置にノートがあるかチェック
+            for (const auto& otherNote : melodyNotes)
+            {
+                if (otherNote.startTick == note.startTick && 
+                    otherNote.pitch != note.pitch &&
+                    (otherNote.pitch == note.pitch - 1 || otherNote.pitch == note.pitch + 1))
+                {
+                    shouldOffset = true;
+                    break;
+                }
+            }
+        }
         
         // 階名を取得（SequencerGridと同様の処理）
         juce::String kaimeiText;
@@ -1561,6 +1588,12 @@ void SheetMusicWindow::ContentComponent::ChordMelodySheetComponent::drawMelodyNo
         
         // 階名テキストにUnicode上付き文字でオクターブ表示を追加
         juce::String displayText = kaimeiText;
+        
+        // 重なりがある場合は左矢印を追加
+        if (shouldOffset)
+        {
+            displayText = juce::String(juce::CharPointer_UTF8("′")) + displayText;
+        }
         
         if (octaveOffset != 0)
         {
@@ -1604,8 +1637,9 @@ void SheetMusicWindow::ContentComponent::ChordMelodySheetComponent::drawMelodyNo
         int textWidth = kaimeiFont.getStringWidth(displayText);
         int textHeight = kaimeiFont.getHeight();
         
-        // ノートの描画位置を計算（余白オフセットを追加）
-        int noteStartX = LEFT_MARGIN + static_cast<int>(note.startTick * pixelsPerTick);
+        // ノートの描画位置を計算（重なり回避のためのオフセット適用）
+        int baseNoteStartX = LEFT_MARGIN + static_cast<int>(note.startTick * pixelsPerTick);
+        int noteStartX = shouldOffset ? baseNoteStartX + 20 : baseNoteStartX;  // 重なりがある場合20px右にずらす
         int noteEndX = LEFT_MARGIN + static_cast<int>(note.endTick * pixelsPerTick);
         int noteWidth = noteEndX - noteStartX;
         int noteY = pitchToY(displayPitch, yOffset);
@@ -1621,12 +1655,13 @@ void SheetMusicWindow::ContentComponent::ChordMelodySheetComponent::drawMelodyNo
         g.setColour(juce::Colours::black);
         g.drawRoundedRectangle(noteRect.toFloat(), 3.0f, 1.5f);
         
-        // 階名テキストを描画（ノートの開始位置から3px右に）
+        // 階名テキストを描画（ノートの開始位置から3px右に、重なり回避のオフセットも適用）
         juce::Rectangle<int> textRect(noteStartX + 3, noteY - textHeight/2, textWidth, textHeight);
         g.setColour(juce::Colours::black);
         g.setFont(kaimeiFont);
         g.drawText(displayText, textRect, juce::Justification::centredLeft);
-    }
+        }  // note loop
+    }  // drawPhase loop
 }
 
 void SheetMusicWindow::ContentComponent::ChordMelodySheetComponent::drawChordInfo(juce::Graphics& g, int startTick, int endTick, int yOffset)
