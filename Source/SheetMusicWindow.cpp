@@ -137,6 +137,13 @@ void SheetMusicWindow::ContentComponent::timerCallback()
     // 各コンポーネントが自分で情報をfetchするようにしたため、
     // ContentComponentは最小限の制御のみ行う
     
+    // ChordMelodySheetComponentのスクロール同期と再生位置更新を実行
+    if (chordMelodySheet != nullptr)
+    {
+        chordMelodySheet->updateScrollPosition();
+        chordMelodySheet->updateCurrentPlayingMeasure();  // 再生位置更新を追加
+    }
+    
     // 現在表示されているタブのコンテンツも再描画
     int currentTabIndex = tabbedComponent.getCurrentTabIndex();
     if (auto* currentTabContent = tabbedComponent.getTabContentComponent(currentTabIndex))
@@ -150,6 +157,12 @@ void SheetMusicWindow::ContentComponent::notifyOverviewPlaybackStateChanged(bool
     if (overviewSheet != nullptr)
     {
         overviewSheet->onPlaybackStateChanged(isPlaying);
+    }
+    
+    // ChordMelodySheetComponentにも通知
+    if (chordMelodySheet != nullptr)
+    {
+        chordMelodySheet->onPlaybackStateChanged(isPlaying);
     }
 }
 
@@ -1011,6 +1024,8 @@ void SheetMusicWindow::ContentComponent::OverviewSheetComponent::onPlaybackState
     // 再生開始時は何もしない（timerCallbackで自動的に検知される）
 }
 
+
+
 // ユーザー設定改行の管理メソッド（将来の拡張用）
 void SheetMusicWindow::ContentComponent::OverviewSheetComponent::setUserLineBreakAfterMeasure(int measureIndex, bool shouldBreak)
 {
@@ -1289,13 +1304,13 @@ SheetMusicWindow::ContentComponent::ChordMelodySheetComponent::ChordMelodySheetC
     // 初期サイズ設定
     updateZoom();
     
-    // パフォーマンスを考慮してタイマー間隔を調整
-    startTimer(100);  // 50msから100msに変更してCPU負荷を軽減
+    // タイマーは不要（ContentComponentの強制再描画に依存）
+    // startTimer(100);  // 削除：ContentComponentが1000msごとに再描画
 }
 
 SheetMusicWindow::ContentComponent::ChordMelodySheetComponent::~ChordMelodySheetComponent()
 {
-    stopTimer();
+    // stopTimer();  // 削除：タイマーを使用していないため不要
 }
 
 void SheetMusicWindow::ContentComponent::ChordMelodySheetComponent::paint(juce::Graphics& g)
@@ -1318,79 +1333,17 @@ void SheetMusicWindow::ContentComponent::ChordMelodySheetComponent::resized()
     // 残りの領域をビューポートに割り当て
     viewport.setBounds(bounds);
     
-    // スクロール可能コンテンツのサイズを更新
-    if (scrollableContent && sequencerGrid)
-    {
-        int totalTicks = sequencerGrid->getTotalTicks();
-        int contentWidth = LEFT_MARGIN + static_cast<int>(totalTicks * pixelsPerTick) + 100;
-        scrollableContent->setSize(contentWidth, STAFF_HEIGHT + INFO_AREA_HEIGHT + 60);  // ループカウント表示領域を追加
-    }
-    
-    updateScrollPosition();
+    // 構造変更の可能性を考慮してupdateZoom()を実行
+    // （小節数やティック数の変更に対応）
+    updateZoom();
 }
 
-void SheetMusicWindow::ContentComponent::ChordMelodySheetComponent::timerCallback()
-{
-    if (!sequencerGrid)
-        return;
-    
-    // 状態追跡用のstatic変数
-    static int lastNumBars = 0;
-    static int lastTotalTicks = 0;
-    static juce::String lastChordDataHash = "";
-    static double lastTempo = 0.0;
-    static int lastGlobalBasePitch = -1;
-    
-    // 現在の状態を取得
-    int currentNumBars = sequencerGrid->getNumBars();
-    int currentTotalTicks = sequencerGrid->getTotalTicks();
-    
-    // コードデータのハッシュを生成
-    juce::String currentChordDataHash = "";
-    if (chordRegistration)
-    {
-        juce::String chordDataString;
-        for (const auto& chord : chordRegistration->chords)
-        {
-            chordDataString += juce::String(chord.startTick) + "|" + 
-                              juce::String(chord.endTick) + "|" + 
-                              juce::String(chord.row) + "|" + 
-                              chord.getDisplayString() + ";";
-        }
-        currentChordDataHash = juce::String(chordDataString.hashCode());
-    }
-    
-    // テンポとグローバルDoの情報を取得
-    double currentTempo = mainComponent ? mainComponent->getTempo() : 120.0;
-    int currentGlobalBasePitch = mainComponent ? mainComponent->getGlobalBasePitch() : 0;
-    
-    // 変更検知
-    bool hasChanges = (currentNumBars != lastNumBars) || 
-                     (currentTotalTicks != lastTotalTicks) ||
-                     (currentChordDataHash != lastChordDataHash) ||
-                     (std::abs(currentTempo - lastTempo) > 0.1) ||
-                     (currentGlobalBasePitch != lastGlobalBasePitch);
-    
-    if (hasChanges)
-    {
-        // 構造変更時はレイアウトを再計算
-        if ((currentNumBars != lastNumBars) || (currentTotalTicks != lastTotalTicks))
-        {
-            updateZoom();
-        }
-        
-        // 状態を保存
-        lastNumBars = currentNumBars;
-        lastTotalTicks = currentTotalTicks;
-        lastChordDataHash = currentChordDataHash;
-        lastTempo = currentTempo;
-        lastGlobalBasePitch = currentGlobalBasePitch;
-        
-        // 変更時のみ再描画
-        updateScrollPosition();
-        repaint();
-    }
-}
+// timerCallback()削除：ContentComponentの強制再描画に依存
+// 構造変更時のupdateZoom()は以下で代替：
+// - zoomSlider.onValueChange
+// - resized()での構造変化検知
+// 
+// SequencerGridとのスクロール同期はContentComponent::timerCallback()で実行
 
 void SheetMusicWindow::ContentComponent::ChordMelodySheetComponent::updateZoom()
 {
@@ -1934,6 +1887,39 @@ juce::String SheetMusicWindow::ContentComponent::ChordMelodySheetComponent::getO
         return "Oc" + juce::String(-octaveOffset) + "-";
 }
 
+void SheetMusicWindow::ContentComponent::ChordMelodySheetComponent::updateCurrentPlayingMeasure()
+{
+    if (!sequencerGrid)
+    {
+        currentPlayingMeasure = -1;
+        return;
+    }
+    
+    // 再生中の場合は現在の小節を取得、停止中の場合は-1を設定
+    if (sequencerGrid->getIsPlaying())
+    {
+        currentPlayingMeasure = sequencerGrid->getCurrentBarIndex();
+    }
+    else
+    {
+        currentPlayingMeasure = -1; // 再生していない場合
+    }
+}
+
+void SheetMusicWindow::ContentComponent::ChordMelodySheetComponent::onPlaybackStateChanged(bool isPlaying)
+{
+    if (!isPlaying)
+    {
+        // 再生停止時は現在の再生位置をリセットして再描画
+        currentPlayingMeasure = -1;
+        if (scrollableContent)
+        {
+            scrollableContent->repaint();
+        }
+    }
+    // 再生開始時は何もしない（timerCallbackで自動的に検知される）
+}
+
 //==============================================================================
 // CompleteSheetComponent の実装
 //==============================================================================
@@ -2125,6 +2111,29 @@ void SheetMusicWindow::ContentComponent::ChordMelodySheetComponent::ScrollableCo
     int staffYOffset = parentComponent->INFO_AREA_HEIGHT;
     parentComponent->drawMelodyStaff(g, startTick, endTick, staffYOffset);
     parentComponent->drawMelodyNotes(g, startTick, endTick, staffYOffset);
+    
+    // 現在再生中の小節をハイライト（最後に描画して上書きされないようにする）
+    int currentPlayingMeasure = parentComponent->getCurrentPlayingMeasure();
+    if (currentPlayingMeasure >= 0)
+    {
+        int measureIndex = currentPlayingMeasure;
+        int barStartTick = parentComponent->sequencerGrid->getTickPositionForBar(measureIndex);
+        int barEndTick = (measureIndex + 1 < parentComponent->sequencerGrid->getNumBars()) 
+                        ? parentComponent->sequencerGrid->getTickPositionForBar(measureIndex + 1)
+                        : endTick;
+        
+        int barStartX = parentComponent->LEFT_MARGIN + static_cast<int>(barStartTick * parentComponent->pixelsPerTick);
+        int barEndX = parentComponent->LEFT_MARGIN + static_cast<int>(barEndTick * parentComponent->pixelsPerTick);
+        
+        // ハイライト範囲（譜面部分のみ：情報エリアの下から開始）
+        int staffStartY = parentComponent->INFO_AREA_HEIGHT;
+        int staffHeight = parentComponent->STAFF_HEIGHT;
+        juce::Rectangle<int> highlightRect(barStartX, staffStartY, barEndX - barStartX, staffHeight);
+        
+        // Overviewと同じ色でハイライト
+        g.setColour(juce::Colours::lightblue.withAlpha(0.3f));
+        g.fillRect(highlightRect);
+    }
 }
 
 void SheetMusicWindow::ContentComponent::ChordMelodySheetComponent::ScrollableContent::resized()

@@ -218,8 +218,8 @@ private:
 };
 
 // コード+メロディ楽譜コンポーネント
-class SheetMusicWindow::ContentComponent::ChordMelodySheetComponent : public juce::Component,
-                                                                     private juce::Timer
+class SheetMusicWindow::ContentComponent::ChordMelodySheetComponent : public juce::Component
+                                                                     // private juce::Timer  // 削除：タイマー不要
 {
 public:
     ChordMelodySheetComponent(MainComponent* mainComp, SequencerGrid* sequencer, ChordRegistrationComponent* chordReg);
@@ -228,11 +228,23 @@ public:
     void paint(juce::Graphics& g) override;
     void resized() override;
     
-    // タイマーコールバック
-    void timerCallback() override;
+    // タイマーコールバック（削除：ContentComponentの強制再描画に依存）
+    // void timerCallback() override;
     
     // レイアウト更新メソッド（外部からアクセス可能）
     void updateLayout() { updateZoom(); }
+    
+    // 現在の再生位置を更新
+    void updateCurrentPlayingMeasure();
+    
+    // 再生状態変化の通知
+    void onPlaybackStateChanged(bool isPlaying);
+    
+    // スクロール位置の同期（ContentComponentから呼び出し）
+    void updateScrollPosition();
+    
+    // 現在の再生小節を取得
+    int getCurrentPlayingMeasure() const { return currentPlayingMeasure; }
     
 private:
     // スクロール可能なコンテンツコンポーネント
@@ -284,9 +296,12 @@ private:
     // 描画設定
     float pixelsPerTick = 1.0f;  // ChordMelody専用のズーム
     
+    // 再生状態
+    int currentPlayingMeasure = -1;
+    
     // メソッド
     void updateZoom();
-    void updateScrollPosition();  // SequencerGridと同期
+    // void updateScrollPosition();  // publicセクションに移動
     void drawMelodyStaff(juce::Graphics& g, int startTick, int endTick, int yOffset);
     void drawMelodyNotes(juce::Graphics& g, int startTick, int endTick, int yOffset);
     void drawChordInfo(juce::Graphics& g, int startTick, int endTick, int yOffset);
