@@ -371,8 +371,9 @@ MainComponent::MainComponent()
     // コード登録UIの初期ズーム設定
     chordRegistration->setPixelsPerTick(sequencerGrid->getPixelsPerTick());
 
-    // 100msごとにUIを更新（ループマーカーの状態を反映する）
-    startTimer(100);
+    // 200msごとにUIを更新（ループマーカーの状態を反映する）
+    // 100ms → 200msに変更してMIDI負荷を軽減
+    startTimer(200);
 
     setSize(1920, 1080);
     
@@ -451,8 +452,8 @@ void MainComponent::timerCallback()
         }
     }
 
-    // 小節設定の更新（ループマーカーの状態などが変わった場合）
-    updateBarSettings();
+    // 注意: updateBarSettings()は毎回呼ぶ必要はない
+    // 必要に応じてサイズ変更時のみ呼ぶように変更
 }
 
 void MainComponent::updateBarSettings()

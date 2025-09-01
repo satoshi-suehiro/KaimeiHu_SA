@@ -246,6 +246,12 @@ public:
     // 現在の再生小節を取得
     int getCurrentPlayingMeasure() const { return currentPlayingMeasure; }
     
+    // 個別小節スケール管理
+    void initializeBarScales(int numBars);  // 小節数に応じてスケール配列を初期化
+    void setBarScale(int barIndex, float scale);  // 指定小節のスケールを設定
+    float getBarScale(int barIndex) const;  // 指定小節のスケールを取得
+    float getEffectiveScale(int barIndex) const;  // 全体スケール×個別スケールの実効値を取得
+    
 private:
     // スクロール可能なコンテンツコンポーネント
     class ScrollableContent : public juce::Component
@@ -256,6 +262,11 @@ private:
         
         void paint(juce::Graphics& g) override;
         void resized() override;
+        
+        // マウスイベント処理
+        void mouseDown(const juce::MouseEvent& event) override;
+        void mouseDrag(const juce::MouseEvent& event) override;
+        void mouseUp(const juce::MouseEvent& event) override;
         
     private:
         ChordMelodySheetComponent* parentComponent;
@@ -296,6 +307,11 @@ private:
     // 描画設定
     float pixelsPerTick = 1.0f;  // ChordMelody専用のズーム
     
+    // 個別小節スケール設定
+    std::vector<float> barScales;  // 各小節の個別スケール倍率（デフォルト1.0f）
+    int draggingBarIndex = -1;     // 現在ドラッグ中の小節インデックス（-1は非ドラッグ状態）
+    int lastMouseX = 0;            // ドラッグ開始時のマウスX座標
+    
     // 再生状態
     int currentPlayingMeasure = -1;
     
@@ -311,6 +327,9 @@ private:
     int pitchToY(int pitch, int staffYOffset) const;
     int getTransposedPitch(int originalPitch, int& octaveOffset) const;
     juce::String getOctaveOffsetString(int octaveOffset) const;
+    
+    // 個別スケール対応位置計算ヘルパー
+    int tickToX(int tick) const;  // tickを個別スケールを考慮したX座標に変換
     
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ChordMelodySheetComponent)
 };

@@ -1301,6 +1301,9 @@ SheetMusicWindow::ContentComponent::ChordMelodySheetComponent::ChordMelodySheetC
     viewport.setViewedComponent(scrollableContent.get(), false);
     addAndMakeVisible(viewport);
     
+    // 個別小節スケールの初期化
+    initializeBarScales(sequencerGrid->getNumBars());
+    
     // 初期サイズ設定
     updateZoom();
     
@@ -1351,8 +1354,19 @@ void SheetMusicWindow::ContentComponent::ChordMelodySheetComponent::updateZoom()
     
     if (sequencerGrid != nullptr)
     {
-        int totalTicks = sequencerGrid->getTotalTicks();
-        int contentWidth = LEFT_MARGIN + static_cast<int>(totalTicks * pixelsPerTick) + 100;
+        // 個別スケールを考慮した総幅を計算
+        int contentWidth = LEFT_MARGIN + 100;  // 基本のマージン
+        int numBars = sequencerGrid->getNumBars();
+        
+        for (int barIndex = 0; barIndex < numBars; ++barIndex)
+        {
+            // その小節の実効スケール（全体スケール × 個別スケール）で幅を計算
+            float effectiveScale = getEffectiveScale(barIndex);
+            int ticksInBar = sequencerGrid->getBarProperties(barIndex).getTotalTicks();
+            int barWidth = static_cast<int>(ticksInBar * effectiveScale);
+            contentWidth += barWidth;
+        }
+        
         scrollableContent->setSize(contentWidth, STAFF_HEIGHT + INFO_AREA_HEIGHT + 60);  // ループカウント表示領域を追加
     }
     
@@ -1373,7 +1387,10 @@ void SheetMusicWindow::ContentComponent::ChordMelodySheetComponent::updateScroll
         
         // 相対的なスクロール位置を計算
         float relativePosition = sequencerScrollX / sequencerPixelsPerTick;
-        int newScrollX = static_cast<int>(relativePosition * pixelsPerTick);
+        // 個別スケールを考慮したスクロール位置を計算
+        // 相対位置から対応するtickを計算し、tickToX()で正確な位置を取得
+        int targetTick = static_cast<int>(relativePosition);
+        int newScrollX = tickToX(targetTick) - LEFT_MARGIN;
         
         viewport.setViewPosition(newScrollX, viewport.getViewPositionY());
     }
@@ -1390,7 +1407,16 @@ void SheetMusicWindow::ContentComponent::ChordMelodySheetComponent::drawMelodySt
     
     // 横方向のピッチライン：指定ラインのみ描画
     int xLeft = LEFT_MARGIN;
-    int xRight = LEFT_MARGIN + static_cast<int>(endTick * pixelsPerTick);
+    
+    // 個別スケールを考慮した右端を計算
+    int xRight = LEFT_MARGIN;
+    int numBars = sequencerGrid->getNumBars();
+    for (int barIndex = 0; barIndex < numBars; ++barIndex)
+    {
+        float effectiveScale = getEffectiveScale(barIndex);
+        int ticksInBar = sequencerGrid->getBarProperties(barIndex).getTotalTicks();
+        xRight += static_cast<int>(ticksInBar * effectiveScale);
+    }
     
     // 太線：C3(48), C6(84) - 濃いグレーの太線
     g.setColour(juce::Colours::darkgrey.withAlpha(0.8f));
@@ -1433,38 +1459,54 @@ void SheetMusicWindow::ContentComponent::ChordMelodySheetComponent::drawMelodySt
     int staffTopY = pitchToY(MELODY_MAX_PITCH, yOffset);     // C6位置
     int staffBottomY = pitchToY(MELODY_MIN_PITCH, yOffset);  // C2位置
     
-    // 小節線と拍線
-    int currentTick = 0;
-    int numBars = sequencerGrid->getNumBars();
+    // 小節線と拍線（個別スケール対応）
+    int currentX = LEFT_MARGIN;
     
     for (int barIndex = 0; barIndex < numBars; ++barIndex)
     {
         auto barProps = sequencerGrid->getBarProperties(barIndex);
-        int barTicks = barProps.getTotalTicks();
+        int ticksInBar = sequencerGrid->getBarProperties(barIndex).getTotalTicks();
+        float effectiveScale = getEffectiveScale(barIndex);
         
-        // 小節線（濃いグレーの太線、ループマーカーでも単線）
-        int barX = LEFT_MARGIN + static_cast<int>(currentTick * pixelsPerTick);
+        // 小節開始線（濃いグレーの太線、ループマーカーでも単線）
         g.setColour(juce::Colours::black.withAlpha(0.8f));
-        g.drawLine(barX, staffTopY, barX, staffBottomY, 2.0f);
+        g.drawLine(currentX, staffTopY, currentX, staffBottomY, 2.0f);
         
         // 拍線（F#線と同じ点線）
         int ticksPerBeat = barProps.getTicksPerBeat();
         for (int beat = 1; beat < barProps.numerator; ++beat)
         {
-            int beatTick = currentTick + beat * ticksPerBeat;
-            int beatX = LEFT_MARGIN + static_cast<int>(beatTick * pixelsPerTick);
+            int beatOffsetTicks = beat * ticksPerBeat;
+            int beatX = currentX + static_cast<int>(beatOffsetTicks * effectiveScale);
             g.setColour(juce::Colours::grey.withAlpha(0.9f));
             float beatDashPattern[] = {8.0f, 3.0f};
             g.drawDashedLine(juce::Line<float>((float)beatX, (float)staffTopY, (float)beatX, (float)staffBottomY), beatDashPattern, 2, 1.0f);
         }
         
-        currentTick += barTicks;
+        // 次の小節の開始位置を計算
+        currentX += static_cast<int>(ticksInBar * effectiveScale);
     }
     
     // 最後の小節線
-    int finalX = LEFT_MARGIN + static_cast<int>(currentTick * pixelsPerTick);
     g.setColour(juce::Colours::black.withAlpha(0.8f));
-    g.drawLine(finalX, staffTopY, finalX, staffBottomY, 2.0f);
+    g.drawLine(currentX, staffTopY, currentX, staffBottomY, 2.0f);
+    
+    // ドラッグ中の小節線をハイライト表示
+    if (draggingBarIndex >= 0 && draggingBarIndex < numBars)
+    {
+        // ドラッグ対象小節の終端線位置を計算
+        int highlightX = LEFT_MARGIN;
+        for (int i = 0; i <= draggingBarIndex; ++i)
+        {
+            float effectiveScale = getEffectiveScale(i);
+            int ticksInBar = sequencerGrid->getBarProperties(i).getTotalTicks();
+            highlightX += static_cast<int>(ticksInBar * effectiveScale);
+        }
+        
+        // ハイライト描画（太い青線）
+        g.setColour(juce::Colours::blue.withAlpha(0.8f));
+        g.drawLine(highlightX, staffTopY, highlightX, staffBottomY, 4.0f);
+    }
 }
 
 void SheetMusicWindow::ContentComponent::ChordMelodySheetComponent::drawMelodyNotes(juce::Graphics& g, int startTick, int endTick, int yOffset)
@@ -1591,9 +1633,9 @@ void SheetMusicWindow::ContentComponent::ChordMelodySheetComponent::drawMelodyNo
         int textHeight = kaimeiFont.getHeight();
         
         // ノートの描画位置を計算（重なり回避のためのオフセット適用）
-        int baseNoteStartX = LEFT_MARGIN + static_cast<int>(note.startTick * pixelsPerTick);
+        int baseNoteStartX = tickToX(note.startTick);
         int noteStartX = shouldOffset ? baseNoteStartX + 20 : baseNoteStartX;  // 重なりがある場合20px右にずらす
-        int noteEndX = LEFT_MARGIN + static_cast<int>(note.endTick * pixelsPerTick);
+        int noteEndX = tickToX(note.endTick);
         int noteWidth = noteEndX - noteStartX;
         int noteY = pitchToY(displayPitch, yOffset);
         
@@ -1634,8 +1676,8 @@ void SheetMusicWindow::ContentComponent::ChordMelodySheetComponent::drawChordInf
     for (const auto& chord : chordRegistration->chords)
     {
         // コードの始点位置を計算
-        int chordX = LEFT_MARGIN + static_cast<int>(chord.startTick * pixelsPerTick);
-        int chordWidth = static_cast<int>((chord.endTick - chord.startTick) * pixelsPerTick);
+        int chordX = tickToX(chord.startTick);
+        int chordWidth = tickToX(chord.endTick) - chordX;
         
         // コードのテキストを取得
         juce::String chordText = chordRegistration->formatChordText(chord);
@@ -1706,7 +1748,7 @@ void SheetMusicWindow::ContentComponent::ChordMelodySheetComponent::drawInfoLabe
     {
         auto barProps = sequencerGrid->getBarProperties(barIndex);
         int barTicks = barProps.getTotalTicks();
-        int barX = LEFT_MARGIN + static_cast<int>(currentTick * pixelsPerTick);
+        int barX = tickToX(currentTick);
         
         // 左詰めパッキング用カーソル
         int xCursor = barX;
@@ -1751,7 +1793,7 @@ void SheetMusicWindow::ContentComponent::ChordMelodySheetComponent::drawInfoLabe
             int denominatorValue = convertDenominatorToNoteValue(barProps.denominator);
             g.setFont(juce::Font(18.0f, juce::Font::bold));
             g.setColour(juce::Colours::black);
-            int barWidth = static_cast<int>(barTicks * pixelsPerTick);
+            int barWidth = tickToX(currentTick + barTicks) - barX;
             int timeSignatureWidth = std::min(40, barWidth);
             int numberHeight = (ROW1_HEIGHT - 2) / 2;
             int timeSignatureX = xCursor;
@@ -1835,7 +1877,7 @@ void SheetMusicWindow::ContentComponent::ChordMelodySheetComponent::drawInfoLabe
             {
                 endTick += sequencerGrid->getBarProperties(i).getTotalTicks();
             }
-            int endX = LEFT_MARGIN + static_cast<int>(endTick * pixelsPerTick);
+            int endX = tickToX(endTick);
             
             // 反転L字の縦線（少し左にずらし、少し上に延長）
             int endVerticalX = endX - 3;
@@ -1918,6 +1960,72 @@ void SheetMusicWindow::ContentComponent::ChordMelodySheetComponent::onPlaybackSt
         }
     }
     // 再生開始時は何もしない（timerCallbackで自動的に検知される）
+}
+
+// 個別小節スケール管理メソッド
+void SheetMusicWindow::ContentComponent::ChordMelodySheetComponent::initializeBarScales(int numBars)
+{
+    barScales.clear();
+    barScales.resize(numBars, 1.0f);  // 全ての小節のスケールを1.0で初期化
+}
+
+void SheetMusicWindow::ContentComponent::ChordMelodySheetComponent::setBarScale(int barIndex, float scale)
+{
+    if (barIndex >= 0 && barIndex < static_cast<int>(barScales.size()))
+    {
+        // スケール値を0.1～3.0の範囲に制限
+        scale = juce::jlimit(0.1f, 3.0f, scale);
+        barScales[barIndex] = scale;
+        
+        // サイズを再計算して再描画
+        updateZoom();
+    }
+}
+
+float SheetMusicWindow::ContentComponent::ChordMelodySheetComponent::getBarScale(int barIndex) const
+{
+    if (barIndex >= 0 && barIndex < static_cast<int>(barScales.size()))
+        return barScales[barIndex];
+    return 1.0f;  // デフォルト値
+}
+
+float SheetMusicWindow::ContentComponent::ChordMelodySheetComponent::getEffectiveScale(int barIndex) const
+{
+    return pixelsPerTick * getBarScale(barIndex);
+}
+
+int SheetMusicWindow::ContentComponent::ChordMelodySheetComponent::tickToX(int tick) const
+{
+    if (!sequencerGrid)
+        return LEFT_MARGIN;
+    
+    int x = LEFT_MARGIN;
+    int currentTick = 0;
+    int numBars = sequencerGrid->getNumBars();
+    
+    for (int barIndex = 0; barIndex < numBars; ++barIndex)
+    {
+        int ticksInBar = sequencerGrid->getBarProperties(barIndex).getTotalTicks();
+        int barEndTick = currentTick + ticksInBar;
+        
+        if (tick <= barEndTick)
+        {
+            // このバー内のtick
+            int tickInBar = tick - currentTick;
+            float effectiveScale = getEffectiveScale(barIndex);
+            x += static_cast<int>(tickInBar * effectiveScale);
+            break;
+        }
+        else
+        {
+            // このバー全体を通過
+            float effectiveScale = getEffectiveScale(barIndex);
+            x += static_cast<int>(ticksInBar * effectiveScale);
+            currentTick = barEndTick;
+        }
+    }
+    
+    return x;
 }
 
 //==============================================================================
@@ -2122,8 +2230,9 @@ void SheetMusicWindow::ContentComponent::ChordMelodySheetComponent::ScrollableCo
                         ? parentComponent->sequencerGrid->getTickPositionForBar(measureIndex + 1)
                         : endTick;
         
-        int barStartX = parentComponent->LEFT_MARGIN + static_cast<int>(barStartTick * parentComponent->pixelsPerTick);
-        int barEndX = parentComponent->LEFT_MARGIN + static_cast<int>(barEndTick * parentComponent->pixelsPerTick);
+        // 個別スケールを考慮した正確な位置計算
+        int barStartX = parentComponent->tickToX(barStartTick);
+        int barEndX = parentComponent->tickToX(barEndTick);
         
         // ハイライト範囲（譜面部分のみ：情報エリアの下から開始）
         int staffStartY = parentComponent->INFO_AREA_HEIGHT;
@@ -2134,6 +2243,103 @@ void SheetMusicWindow::ContentComponent::ChordMelodySheetComponent::ScrollableCo
         g.setColour(juce::Colours::lightblue.withAlpha(0.3f));
         g.fillRect(highlightRect);
     }
+}
+
+void SheetMusicWindow::ContentComponent::ChordMelodySheetComponent::ScrollableContent::mouseDown(const juce::MouseEvent& event)
+{
+    if (!parentComponent || !parentComponent->sequencerGrid)
+        return;
+    
+    // 小節線の近くをクリックしたかチェック
+    int mouseX = event.getPosition().x;
+    int mouseY = event.getPosition().y;
+    
+    // 譜面エリア内でのクリックかチェック（情報エリアの下）
+    int staffStartY = parentComponent->INFO_AREA_HEIGHT;
+    if (mouseY < staffStartY)
+        return;
+    
+    // どの小節線（小節の終端線）がクリックされたかを判定
+    int numBars = parentComponent->sequencerGrid->getNumBars();
+    int targetBarIndex = -1;
+    const int clickTolerance = 20;  // 20ピクセル以内でクリック検知
+    
+    int currentX = parentComponent->LEFT_MARGIN;
+    for (int barIndex = 0; barIndex < numBars; ++barIndex)
+    {
+        // その小節の実効スケールで幅を計算
+        float effectiveScale = parentComponent->getEffectiveScale(barIndex);
+        int ticksInBar = parentComponent->sequencerGrid->getBarProperties(barIndex).getTotalTicks();
+        int barWidth = static_cast<int>(ticksInBar * effectiveScale);
+        
+        // この小節の終端線の位置
+        int barEndLineX = currentX + barWidth;
+        
+        // マウスがこの小節の終端線付近にあるかチェック
+        if (std::abs(mouseX - barEndLineX) <= clickTolerance)
+        {
+            targetBarIndex = barIndex;
+            break;  // 最初に見つかった小節線を使用
+        }
+        
+        currentX = barEndLineX;
+    }
+    
+    // 対象の小節線が見つかった場合、ドラッグ開始
+    if (targetBarIndex >= 0)
+    {
+        parentComponent->draggingBarIndex = targetBarIndex;
+        parentComponent->lastMouseX = mouseX;
+    }
+}
+
+void SheetMusicWindow::ContentComponent::ChordMelodySheetComponent::ScrollableContent::mouseDrag(const juce::MouseEvent& event)
+{
+    if (!parentComponent || parentComponent->draggingBarIndex < 0)
+        return;
+    
+    int mouseX = event.getPosition().x;
+    int barIndex = parentComponent->draggingBarIndex;
+    
+    // 目標位置（マウス位置）から必要なスケールを逆算
+    // まず、このドラッグ対象小節の開始位置を計算
+    int barStartX = parentComponent->LEFT_MARGIN;
+    for (int i = 0; i < barIndex; ++i)
+    {
+        float effectiveScale = parentComponent->getEffectiveScale(i);
+        int ticksInBar = parentComponent->sequencerGrid->getBarProperties(i).getTotalTicks();
+        barStartX += static_cast<int>(ticksInBar * effectiveScale);
+    }
+    
+    // 目標の小節幅（マウス位置 - 小節開始位置）
+    int targetBarWidth = mouseX - barStartX;
+    
+    // 最小幅を確保（小節が潰れすぎないように）
+    targetBarWidth = std::max(targetBarWidth, 20);
+    
+    // この小節の基本tick数
+    int ticksInBar = parentComponent->sequencerGrid->getBarProperties(barIndex).getTotalTicks();
+    
+    // 必要な実効スケールを計算
+    float targetEffectiveScale = static_cast<float>(targetBarWidth) / ticksInBar;
+    
+    // 個別スケール = 実効スケール ÷ 全体スケール
+    float newBarScale = targetEffectiveScale / parentComponent->pixelsPerTick;
+    
+    // 新しいスケール値を設定（範囲制限は setBarScale 内で行われる）
+    parentComponent->setBarScale(barIndex, newBarScale);
+}
+
+void SheetMusicWindow::ContentComponent::ChordMelodySheetComponent::ScrollableContent::mouseUp(const juce::MouseEvent& event)
+{
+    if (!parentComponent)
+        return;
+    
+    // ドラッグ終了（ハイライトも消える）
+    parentComponent->draggingBarIndex = -1;
+    
+    // 最終状態で再描画
+    repaint();
 }
 
 void SheetMusicWindow::ContentComponent::ChordMelodySheetComponent::ScrollableContent::resized()
