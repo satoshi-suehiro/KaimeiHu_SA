@@ -1312,6 +1312,13 @@ SheetMusicWindow::ContentComponent::ChordMelodySheetComponent::ChordMelodySheetC
     zoomLabel.setJustificationType(juce::Justification::centredRight);  // 右寄せで表示
     addAndMakeVisible(zoomLabel);
     
+    // リセットボタンの設定
+    resetScalesButton.setButtonText("Reset");
+    resetScalesButton.setColour(juce::TextButton::buttonColourId, juce::Colours::lightgrey);
+    resetScalesButton.setColour(juce::TextButton::textColourOffId, juce::Colours::black);
+    resetScalesButton.onClick = [this] { resetAllBarScales(); };
+    addAndMakeVisible(resetScalesButton);
+    
     // ビューポートの設定
     viewport.setViewedComponent(scrollableContent.get(), false);
     addAndMakeVisible(viewport);
@@ -1346,6 +1353,14 @@ void SheetMusicWindow::ContentComponent::ChordMelodySheetComponent::resized()
     
     zoomLabel.setBounds(controlArea.removeFromLeft(120));  // ラベル幅を拡大
     zoomSlider.setBounds(controlArea.removeFromLeft(200));
+    controlArea.removeFromLeft(10);  // スライダーとボタンの間のマージン
+    
+    // リセットボタンの領域を取得して、上下に余白を設けて小さくする
+    auto buttonArea = controlArea.removeFromLeft(80);
+    buttonArea.removeFromTop(8);   // 上の余白
+    buttonArea.removeFromBottom(8); // 下の余白
+    resetScalesButton.setBounds(buttonArea);  // リセットボタン（縦横ともに小さく）
+    
     controlArea.removeFromLeft(20);
     
     // 残りの領域をビューポートに割り当て
@@ -2025,6 +2040,24 @@ float SheetMusicWindow::ContentComponent::ChordMelodySheetComponent::getBarScale
 float SheetMusicWindow::ContentComponent::ChordMelodySheetComponent::getEffectiveScale(int barIndex) const
 {
     return pixelsPerTick * getBarScale(barIndex);
+}
+
+void SheetMusicWindow::ContentComponent::ChordMelodySheetComponent::resetAllBarScales()
+{
+    // 全ての個別小節スケールを1.0にリセット
+    for (auto& scale : barScales)
+    {
+        scale = 1.0f;
+    }
+    
+    // レイアウトを再計算して再描画
+    updateZoom();
+    
+    // ScrollableContentも再描画
+    if (scrollableContent)
+    {
+        scrollableContent->repaint();
+    }
 }
 
 int SheetMusicWindow::ContentComponent::ChordMelodySheetComponent::tickToX(int tick) const

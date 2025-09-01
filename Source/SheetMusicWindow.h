@@ -251,6 +251,7 @@ public:
     void setBarScale(int barIndex, float scale);  // 指定小節のスケールを設定
     float getBarScale(int barIndex) const;  // 指定小節のスケールを取得
     float getEffectiveScale(int barIndex) const;  // 全体スケール×個別スケールの実効値を取得
+    void resetAllBarScales();  // 全ての個別小節スケールを1.0にリセット
     
 private:
     // スクロール可能なコンテンツコンポーネント
@@ -281,6 +282,7 @@ private:
     // UI要素
     juce::Slider zoomSlider;
     juce::Label zoomLabel;
+    juce::TextButton resetScalesButton;
     
     // 表示定数
     static constexpr int MELODY_MIN_PITCH = 36;  // C2
