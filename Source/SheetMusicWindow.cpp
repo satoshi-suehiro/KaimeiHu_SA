@@ -137,6 +137,21 @@ void SheetMusicWindow::ContentComponent::timerCallback()
     // 各コンポーネントが自分で情報をfetchするようにしたため、
     // ContentComponentは最小限の制御のみ行う
     
+    // 小節数の変更を検知して更新
+    static int lastNumBars = 0;
+    int currentNumBars = sequencerGrid ? sequencerGrid->getNumBars() : 0;
+    
+    if (currentNumBars != lastNumBars)
+    {
+        // 小節数が変更された場合、ChordMelodySheetComponentの設定を更新
+        if (chordMelodySheet != nullptr)
+        {
+            chordMelodySheet->initializeBarScales(currentNumBars);
+            chordMelodySheet->updateLayout();  // スクロール範囲も再計算
+        }
+        lastNumBars = currentNumBars;
+    }
+    
     // ChordMelodySheetComponentのスクロール同期と再生位置更新を実行
     if (chordMelodySheet != nullptr)
     {
@@ -1965,8 +1980,26 @@ void SheetMusicWindow::ContentComponent::ChordMelodySheetComponent::onPlaybackSt
 // 個別小節スケール管理メソッド
 void SheetMusicWindow::ContentComponent::ChordMelodySheetComponent::initializeBarScales(int numBars)
 {
-    barScales.clear();
-    barScales.resize(numBars, 1.0f);  // 全ての小節のスケールを1.0で初期化
+    if (numBars <= 0)
+    {
+        barScales.clear();
+        return;
+    }
+    
+    // 既存のスケール値を保持しつつサイズ調整
+    int oldSize = static_cast<int>(barScales.size());
+    
+    if (numBars > oldSize)
+    {
+        // 小節が追加された場合：新しい小節のスケールを1.0で初期化
+        barScales.resize(numBars, 1.0f);
+    }
+    else if (numBars < oldSize)
+    {
+        // 小節が削除された場合：余分な要素を削除
+        barScales.resize(numBars);
+    }
+    // numBars == oldSize の場合は何もしない（既存の値を保持）
 }
 
 void SheetMusicWindow::ContentComponent::ChordMelodySheetComponent::setBarScale(int barIndex, float scale)
@@ -1986,7 +2019,7 @@ float SheetMusicWindow::ContentComponent::ChordMelodySheetComponent::getBarScale
 {
     if (barIndex >= 0 && barIndex < static_cast<int>(barScales.size()))
         return barScales[barIndex];
-    return 1.0f;  // デフォルト値
+    return 1.0f;  // デフォルト値（範囲外や初期化前）
 }
 
 float SheetMusicWindow::ContentComponent::ChordMelodySheetComponent::getEffectiveScale(int barIndex) const
@@ -2002,6 +2035,10 @@ int SheetMusicWindow::ContentComponent::ChordMelodySheetComponent::tickToX(int t
     int x = LEFT_MARGIN;
     int currentTick = 0;
     int numBars = sequencerGrid->getNumBars();
+    
+    // 負のtickは左マージンを返す
+    if (tick <= 0)
+        return LEFT_MARGIN;
     
     for (int barIndex = 0; barIndex < numBars; ++barIndex)
     {
